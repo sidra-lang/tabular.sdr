@@ -18,18 +18,18 @@ pub verified def (|>)(x: a, f: a -> b): b = f(x)
 
 // ---- Unified `Frame` pipeline verbs (zero prefix!) ----
 
-pub def select(exprs): forall f. (Frame f) => List Expr -> f -> f = (x) -> frameSelect(exprs, x)
-pub def selectCols(names): forall f. (Frame f) => List String -> f -> f = (x) -> frameSelectCols(names, x)
-pub def withColumns(exprs): forall f. (Frame f) => List Expr -> f -> f = (x) -> frameWithColumns(exprs, x)
-pub def filter(pred): forall f. (Frame f) => Expr -> f -> f = (x) -> frameFilter(pred, x)
-pub def dropNulls(cols): forall f. (Frame f) => List String -> f -> f = (x) -> frameDropNulls(cols, x)
-pub def groupByAgg(keys, aggs): forall f. (Frame f) => (List String, List Expr) -> f -> f = (x) -> frameGroupByAgg(keys, aggs, x)
-pub def sortAsc(colName): forall f. (Frame f) => String -> f -> f = (x) -> frameSortAsc(colName, x)
-pub def sortDesc(colName): forall f. (Frame f) => String -> f -> f = (x) -> frameSortDesc(colName, x)
-pub def limit(n): forall f. (Frame f) => Int -> f -> f = (x) -> frameLimit(n, x)
-pub def head(n): forall f. (Frame f) => Int -> f -> f = (x) -> frameLimit(n, x)
-pub def offset(n): forall f. (Frame f) => Int -> f -> f = (x) -> frameOffset(n, x)
-pub def unique(): forall f. (Frame f) => () -> f -> f = (x) -> frameUnique(x)
+pub def (Frame f) => select(exprs: List Expr): f -> f = (x) -> frameSelect(exprs, x)
+pub def (Frame f) => selectCols(names: List String): f -> f = (x) -> frameSelectCols(names, x)
+pub def (Frame f) => withColumns(exprs: List Expr): f -> f = (x) -> frameWithColumns(exprs, x)
+pub def (Frame f) => filter(pred: Expr): f -> f = (x) -> frameFilter(pred, x)
+pub def (Frame f) => dropNulls(cols: List String): f -> f = (x) -> frameDropNulls(cols, x)
+pub def (Frame f) => groupByAgg(keys: List String, aggs: List Expr): f -> f = (x) -> frameGroupByAgg(keys, aggs, x)
+pub def (Frame f) => sortAsc(colName: String): f -> f = (x) -> frameSortAsc(colName, x)
+pub def (Frame f) => sortDesc(colName: String): f -> f = (x) -> frameSortDesc(colName, x)
+pub def (Frame f) => limit(n: Int): f -> f = (x) -> frameLimit(n, x)
+pub def (Frame f) => head(n: Int): f -> f = (x) -> frameLimit(n, x)
+pub def (Frame f) => offset(n: Int): f -> f = (x) -> frameOffset(n, x)
+pub def (Frame f) => unique(): f -> f = (x) -> frameUnique(x)
 
 // ---- Convenient top-level IO entry points ----
 
