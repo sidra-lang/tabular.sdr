@@ -5,4 +5,4 @@ tests = ["tests/spec.sdr"]
 
 [deps]
 duckdb = { git = "github.com/sidra-lang/duckdb.sdr", version = "0.2.0" }
-num = { git = "github.com/sidra-lang/num.sdr", version = "0.3.2" }
+num = { git = "github.com/sidra-lang/num.sdr", version = "0.3.2", rev = "96186ac2fd0c83c20bd21bf5f20dfe03fb34f6a6" }
