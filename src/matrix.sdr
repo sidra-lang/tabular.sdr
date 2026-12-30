@@ -3,7 +3,7 @@
 //
 // Dependency direction: `tabular` -> `num` (strict DAG; `num` stays zero-dep).
 
-use std.list.{listLen}
+use std.control.len
 use std.map.{Map, mapNew, mapGet, mapInsert}
 use std.str.{intToStr, i64ToStr}
 use std.vec.{vecNew, vecLen, vecPush, vecGetOr}
@@ -124,7 +124,7 @@ pub def dfColToNd(df: DataFrame, name: String): Result (NdArray Float) String =
 /// Pack multiple numeric columns of `DataFrame` into a 2D `[numRows, K]` `NdArray Float`.
 pub def dfColsToMatrix(df: DataFrame, names: List String): Result (NdArray Float) String = {
     let nRows = dfHeight(df);
-    let nCols = listLen(names);
+    let nCols = len(names);
     let m: MutNdArray Float = mapNumErr(mutFull([nRows, nCols], nan64()))?;
     let cur = cell names;
     let c = cell 0;
