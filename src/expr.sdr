@@ -1,13 +1,13 @@
 // Clean, prefix-free Polars-style expression builders (`tabular.expr`) backed by `duckdb.dsl`.
 
 use duckdb.dsl.{
-    Expr, OrderItem,
-    col, qcol, litInt, litInt64, litFloat, litStr, litBool, litNull, rawExpr,
-    eq_, neq, lt, lte, gt, gte,
-    and_, or_, not_, isNull, isNotNull, like, between, inStrs, inInt64s,
-    add, sub, mul, div, neg,
-    asCol, fnCall, sum, avg, min_, max_, stddev, median, countAll, countCol, countDistinct,
-    coalesce, castFloat, castInt64, castStr, overPartition, asc, desc
+  Expr, OrderItem,
+  col, qcol, litInt, litInt64, litFloat, litStr, litBool, litNull, rawExpr,
+  eq_, neq, lt, lte, gt, gte,
+  and_, or_, not_, isNull, isNotNull, like, between, inStrs, inInt64s,
+  add, sub, mul, div, neg,
+  asCol, fnCall, sum, avg, min_, max_, stddev, median, countAll, countCol, countDistinct,
+  coalesce, castFloat, castInt64, castStr, overPartition, asc, desc
 }
 
 pub verified def (|>)(x: a, f: a -> b): b = f(x)
@@ -17,7 +17,7 @@ pub verified def mean(e: Expr): Expr = avg(e)
 pub verified def std(e: Expr): Expr = stddev(e)
 pub verified def count(e: Expr): Expr = countCol(e)
 pub verified def over(e: Expr, partitionCols: List String, orders: List OrderItem): Expr =
-    overPartition(e, partitionCols, orders)
+  overPartition(e, partitionCols, orders)
 
 pub verified def col_(name: String): Expr = col(name)
 pub verified def star(): Expr = rawExpr("*")

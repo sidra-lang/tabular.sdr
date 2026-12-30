@@ -7,11 +7,11 @@ use std.result.Result
 use duckdb.dsl.Expr
 use tabular.frame.{DataFrame, dfReadParquet, dfReadCsv}
 use tabular.lazy.{
-    Frame, LazyFrame,
-    frameSelect, frameSelectCols, frameWithColumns, frameFilter,
-    frameDropNulls, frameGroupByAgg, frameSortAsc, frameSortDesc,
-    frameLimit, frameOffset, frameUnique,
-    scanParquet, scanCsv, scanTable, collect, sinkParquet
+  Frame, LazyFrame,
+  frameSelect, frameSelectCols, frameWithColumns, frameFilter,
+  frameDropNulls, frameGroupByAgg, frameSortAsc, frameSortDesc,
+  frameLimit, frameOffset, frameUnique,
+  scanParquet, scanCsv, scanTable, collect, sinkParquet
 }
 
 pub verified def (|>)(x: a, f: a -> b): b = f(x)

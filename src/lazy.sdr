@@ -8,41 +8,41 @@ use std.result.{Result, Ok, Err}
 use std.buf.{bufNew, bufPushByte, bufPushStr, bufToString}
 use std.str.{i64ToStr, floatToStr}
 use duckdb.duckdb.{
-    Connection, openMemory, closeDb, connect, disconnect, exec, closeResult
+  Connection, openMemory, closeDb, connect, disconnect, exec, closeResult
 }
 use duckdb.dsl.{
-    Query, Expr, OrderItem,
-    fromTable, fromParquet, fromCsv, fromSubquery,
-    select, selectCols, distinct, filter, groupBy, having,
-    orderBy, orderByAsc, orderByDesc, limit, offset,
-    joinInner, joinLeft, joinParquetLeft,
-    rawExpr, col, isNotNull, and_,
-    toSql, runQuery, writeQueryParquet
+  Query, Expr, OrderItem,
+  fromTable, fromParquet, fromCsv, fromSubquery,
+  select, selectCols, distinct, filter, groupBy, having,
+  orderBy, orderByAsc, orderByDesc, limit, offset,
+  joinInner, joinLeft, joinParquetLeft,
+  rawExpr, col, isNotNull, and_,
+  toSql, runQuery, writeQueryParquet
 }
 use tabular.series.isNan
 use tabular.frame.{
-    Column, ColF64, ColI64, ColStr, ColFlag,
-    DataFrame, MkDataFrame, colName, dfFromResult, dfSelect, dfSliceRaw
+  Column, ColF64, ColI64, ColStr, ColFlag,
+  DataFrame, MkDataFrame, colName, dfFromResult, dfSelect, dfSliceRaw
 }
 
 pub data LazyFrame {
-    LazyFrame(Query),
+  LazyFrame(Query),
 }
 
 // ---- Unified Frame Concept ----
 
 pub concept Frame f {
-    def frameSelect(exprs: List Expr, x: f): f,
-    def frameSelectCols(names: List String, x: f): f,
-    def frameWithColumns(exprs: List Expr, x: f): f,
-    def frameFilter(pred: Expr, x: f): f,
-    def frameDropNulls(cols: List String, x: f): f,
-    def frameGroupByAgg(keys: List String, aggs: List Expr, x: f): f,
-    def frameSortAsc(colName: String, x: f): f,
-    def frameSortDesc(colName: String, x: f): f,
-    def frameLimit(n: Int, x: f): f,
-    def frameOffset(n: Int, x: f): f,
-    def frameUnique(x: f): f
+  def frameSelect(exprs: List Expr, x: f): f,
+  def frameSelectCols(names: List String, x: f): f,
+  def frameWithColumns(exprs: List Expr, x: f): f,
+  def frameFilter(pred: Expr, x: f): f,
+  def frameDropNulls(cols: List String, x: f): f,
+  def frameGroupByAgg(keys: List String, aggs: List Expr, x: f): f,
+  def frameSortAsc(colName: String, x: f): f,
+  def frameSortDesc(colName: String, x: f): f,
+  def frameLimit(n: Int, x: f): f,
+  def frameOffset(n: Int, x: f): f,
+  def frameUnique(x: f): f
 }
 
 // ---- LazyFrame constructors & helpers ----
@@ -52,276 +52,276 @@ pub verified def scanCsv(path: String): LazyFrame = LazyFrame(fromCsv(path))
 pub verified def scanTable(name: String): LazyFrame = LazyFrame(fromTable(name))
 
 pub verified def explain(lf: LazyFrame): String = match lf {
-    LazyFrame(q) -> toSql(q),
+  LazyFrame(q) -> toSql(q),
 }
 
 verified def buildNotNullPred(cols: List String): Expr = match cols {
-    Nil -> rawExpr("TRUE"),
-    Cons(c, Nil) -> isNotNull(col(c)),
-    Cons(c, rest) -> and_(isNotNull(col(c)), buildNotNullPred(rest)),
+  Nil -> rawExpr("TRUE"),
+  Cons(c, Nil) -> isNotNull(col(c)),
+  Cons(c, rest) -> and_(isNotNull(col(c)), buildNotNullPred(rest)),
 }
 
 verified def mapKeyCols(keys: List String): List Expr = match keys {
-    Nil -> Nil,
-    Cons(k, rest) -> Cons(col(k), mapKeyCols(rest)),
+  Nil -> Nil,
+  Cons(k, rest) -> Cons(col(k), mapKeyCols(rest)),
 }
 
 verified def appendExprs(a: List Expr, b: List Expr): List Expr = match a {
-    Nil -> b,
-    Cons(h, t) -> Cons(h, appendExprs(t, b)),
+  Nil -> b,
+  Cons(h, t) -> Cons(h, appendExprs(t, b)),
 }
 
 pub verified def joinInnerTable(table: String, onExpr: Expr): LazyFrame -> LazyFrame = (lf: LazyFrame) -> match lf {
-    LazyFrame(q) -> LazyFrame(joinInner(table, onExpr)(q)),
+  LazyFrame(q) -> LazyFrame(joinInner(table, onExpr)(q)),
 }
 
 pub verified def joinLeftTable(table: String, onExpr: Expr): LazyFrame -> LazyFrame = (lf: LazyFrame) -> match lf {
-    LazyFrame(q) -> LazyFrame(joinLeft(table, onExpr)(q)),
+  LazyFrame(q) -> LazyFrame(joinLeft(table, onExpr)(q)),
 }
 
 pub verified def joinLeftParquet(path: String, aliasName: String, onExpr: Expr): LazyFrame -> LazyFrame = (lf: LazyFrame) -> match lf {
-    LazyFrame(q) -> LazyFrame(joinParquetLeft(path, aliasName, onExpr)(q)),
+  LazyFrame(q) -> LazyFrame(joinParquetLeft(path, aliasName, onExpr)(q)),
 }
 
 pub verified def sortBy(items: List OrderItem): LazyFrame -> LazyFrame = (lf: LazyFrame) -> match lf {
-    LazyFrame(q) -> LazyFrame(orderBy(items)(q)),
+  LazyFrame(q) -> LazyFrame(orderBy(items)(q)),
 }
 
 pub verified def havingPred(pred: Expr): LazyFrame -> LazyFrame = (lf: LazyFrame) -> match lf {
-    LazyFrame(q) -> LazyFrame(having(pred)(q)),
+  LazyFrame(q) -> LazyFrame(having(pred)(q)),
 }
 
 instance Frame LazyFrame {
-    def frameSelect(exprs, lf) = match lf {
-        LazyFrame(q) -> LazyFrame(select(exprs)(q)),
-    }
-    def frameSelectCols(names, lf) = match lf {
-        LazyFrame(q) -> LazyFrame(selectCols(names)(q)),
-    }
-    def frameWithColumns(exprs, lf) = match lf {
-        LazyFrame(q) -> {
-            let baseQ = match q.projections {
-                Nil -> q,
-                _ -> fromSubquery(q, "_lf_sub"),
-            };
-            LazyFrame(select(Cons(rawExpr("*"), exprs))(baseQ))
-        },
-    }
-    def frameFilter(pred, lf) = match lf {
-        LazyFrame(q) -> {
-            let baseQ = match q.projections {
-                Nil -> q,
-                _ -> fromSubquery(q, "_lf_flt"),
-            };
-            LazyFrame(filter(pred)(baseQ))
-        },
-    }
-    def frameDropNulls(cols, lf) = frameFilter(buildNotNullPred(cols), lf)
-    def frameGroupByAgg(keys, aggs, lf) = match lf {
-        LazyFrame(q) -> {
-            let baseQ = match q.projections {
-                Nil -> q,
-                _ -> fromSubquery(q, "_lf_grp"),
-            };
-            let proj = appendExprs(mapKeyCols(keys), aggs);
-            LazyFrame(groupBy(keys)(select(proj)(baseQ)))
-        },
-    }
-    def frameSortAsc(colName, lf) = match lf {
-        LazyFrame(q) -> LazyFrame(orderByAsc(colName)(q)),
-    }
-    def frameSortDesc(colName, lf) = match lf {
-        LazyFrame(q) -> LazyFrame(orderByDesc(colName)(q)),
-    }
-    def frameLimit(n, lf) = match lf {
-        LazyFrame(q) -> LazyFrame(limit(n)(q)),
-    }
-    def frameOffset(n, lf) = match lf {
-        LazyFrame(q) -> LazyFrame(offset(n)(q)),
-    }
-    def frameUnique(lf) = match lf {
-        LazyFrame(q) -> LazyFrame(distinct()(q)),
-    }
+  def frameSelect(exprs, lf) = match lf {
+    LazyFrame(q) -> LazyFrame(select(exprs)(q)),
+  }
+  def frameSelectCols(names, lf) = match lf {
+    LazyFrame(q) -> LazyFrame(selectCols(names)(q)),
+  }
+  def frameWithColumns(exprs, lf) = match lf {
+    LazyFrame(q) -> {
+      let baseQ = match q.projections {
+        Nil -> q,
+        _ -> fromSubquery(q, "_lf_sub"),
+      };
+      LazyFrame(select(Cons(rawExpr("*"), exprs))(baseQ))
+    },
+  }
+  def frameFilter(pred, lf) = match lf {
+    LazyFrame(q) -> {
+      let baseQ = match q.projections {
+        Nil -> q,
+        _ -> fromSubquery(q, "_lf_flt"),
+      };
+      LazyFrame(filter(pred)(baseQ))
+    },
+  }
+  def frameDropNulls(cols, lf) = frameFilter(buildNotNullPred(cols), lf)
+  def frameGroupByAgg(keys, aggs, lf) = match lf {
+    LazyFrame(q) -> {
+      let baseQ = match q.projections {
+        Nil -> q,
+        _ -> fromSubquery(q, "_lf_grp"),
+      };
+      let proj = appendExprs(mapKeyCols(keys), aggs);
+      LazyFrame(groupBy(keys)(select(proj)(baseQ)))
+    },
+  }
+  def frameSortAsc(colName, lf) = match lf {
+    LazyFrame(q) -> LazyFrame(orderByAsc(colName)(q)),
+  }
+  def frameSortDesc(colName, lf) = match lf {
+    LazyFrame(q) -> LazyFrame(orderByDesc(colName)(q)),
+  }
+  def frameLimit(n, lf) = match lf {
+    LazyFrame(q) -> LazyFrame(limit(n)(q)),
+  }
+  def frameOffset(n, lf) = match lf {
+    LazyFrame(q) -> LazyFrame(offset(n)(q)),
+  }
+  def frameUnique(lf) = match lf {
+    LazyFrame(q) -> LazyFrame(distinct()(q)),
+  }
 }
 
 // ---- Eager DataFrame execution helper (runs any LazyFrame op on an in-memory DataFrame) ----
 
 verified def quoteSqlIdent(name: String): String = {
-    let out = bufNew();
-    bufPushByte(out, 34);
-    let n = strLen(name);
-    let i = cellNew(0);
-    while (cellGet(i) < n)
-        invariant 0 <= cellGet(i) && cellGet(i) <= n
-    {
-        let idx = cellGet(i);
-        let b = strByteAt(name, idx);
-        if (b == 34) { bufPushByte(out, 34); bufPushByte(out, 34) }
-        else bufPushByte(out, b);
-        cellSet(i, idx + 1)
-    };
-    bufPushByte(out, 34);
-    bufToString(out)
+  let out = bufNew();
+  bufPushByte(out, 34);
+  let n = strLen(name);
+  let i = cellNew(0);
+  while (cellGet(i) < n)
+    invariant 0 <= cellGet(i) && cellGet(i) <= n
+  {
+    let idx = cellGet(i);
+    let b = strByteAt(name, idx);
+    if (b == 34) { bufPushByte(out, 34); bufPushByte(out, 34) }
+    else bufPushByte(out, b);
+    cellSet(i, idx + 1)
+  };
+  bufPushByte(out, 34);
+  bufToString(out)
 }
 
 verified def quoteSqlStr(s: String): String = {
-    let out = bufNew();
-    bufPushByte(out, 39);
-    let n = strLen(s);
-    let i = cellNew(0);
-    while (cellGet(i) < n)
-        invariant 0 <= cellGet(i) && cellGet(i) <= n
-    {
-        let idx = cellGet(i);
-        let b = strByteAt(s, idx);
-        if (b == 39) { bufPushByte(out, 39); bufPushByte(out, 39) }
-        else bufPushByte(out, b);
-        cellSet(i, idx + 1)
-    };
-    bufPushByte(out, 39);
-    bufToString(out)
+  let out = bufNew();
+  bufPushByte(out, 39);
+  let n = strLen(s);
+  let i = cellNew(0);
+  while (cellGet(i) < n)
+    invariant 0 <= cellGet(i) && cellGet(i) <= n
+  {
+    let idx = cellGet(i);
+    let b = strByteAt(s, idx);
+    if (b == 39) { bufPushByte(out, 39); bufPushByte(out, 39) }
+    else bufPushByte(out, b);
+    cellSet(i, idx + 1)
+  };
+  bufPushByte(out, 39);
+  bufToString(out)
 }
 
 verified def pushColSchema(out: std.buf.StringBuf, cols: List Column, first: Bool): Void = match cols {
-    Nil -> (),
-    Cons(c, rest) -> {
-        if (!first) bufPushStr(out, ", ") else ();
-        bufPushStr(out, quoteSqlIdent(colName(c)));
-        match c {
-            ColF64(_, _) -> bufPushStr(out, " DOUBLE"),
-            ColI64(_, _) -> bufPushStr(out, " BIGINT"),
-            ColStr(_, _) -> bufPushStr(out, " VARCHAR"),
-            ColFlag(_, _) -> bufPushStr(out, " BOOLEAN"),
-        };
-        pushColSchema(out, rest, false)
-    },
+  Nil -> (),
+  Cons(c, rest) -> {
+    if (!first) bufPushStr(out, ", ") else ();
+    bufPushStr(out, quoteSqlIdent(colName(c)));
+    match c {
+      ColF64(_, _) -> bufPushStr(out, " DOUBLE"),
+      ColI64(_, _) -> bufPushStr(out, " BIGINT"),
+      ColStr(_, _) -> bufPushStr(out, " VARCHAR"),
+      ColFlag(_, _) -> bufPushStr(out, " BOOLEAN"),
+    };
+    pushColSchema(out, rest, false)
+  },
 }
 
 verified def pushRowFloatArr(out: std.buf.StringBuf, arr: MutArray Float, row: Int): Void =
-    if (row >= 0 && row < arrayLen(arr)) {
-        let v = arrayGet(arr, row);
-        if (isNan(v)) bufPushStr(out, "NULL") else bufPushStr(out, floatToStr(v))
-    } else bufPushStr(out, "NULL")
+  if (row >= 0 && row < arrayLen(arr)) {
+    let v = arrayGet(arr, row);
+    if (isNan(v)) bufPushStr(out, "NULL") else bufPushStr(out, floatToStr(v))
+  } else bufPushStr(out, "NULL")
 
 verified def pushRowI64Arr(out: std.buf.StringBuf, arr: MutArray Int64, row: Int): Void =
-    if (row >= 0 && row < arrayLen(arr)) bufPushStr(out, i64ToStr(arrayGet(arr, row)))
-    else bufPushStr(out, "NULL")
+  if (row >= 0 && row < arrayLen(arr)) bufPushStr(out, i64ToStr(arrayGet(arr, row)))
+  else bufPushStr(out, "NULL")
 
 verified def pushRowStrArr(out: std.buf.StringBuf, arr: MutArray String, row: Int): Void =
-    if (row >= 0 && row < arrayLen(arr)) bufPushStr(out, quoteSqlStr(arrayGet(arr, row)))
-    else bufPushStr(out, "NULL")
+  if (row >= 0 && row < arrayLen(arr)) bufPushStr(out, quoteSqlStr(arrayGet(arr, row)))
+  else bufPushStr(out, "NULL")
 
 verified def pushRowBoolArr(out: std.buf.StringBuf, arr: MutArray Bool, row: Int): Void =
-    if (row >= 0 && row < arrayLen(arr)) bufPushStr(out, if (arrayGet(arr, row)) "TRUE" else "FALSE")
-    else bufPushStr(out, "NULL")
+  if (row >= 0 && row < arrayLen(arr)) bufPushStr(out, if (arrayGet(arr, row)) "TRUE" else "FALSE")
+  else bufPushStr(out, "NULL")
 
 verified def pushRowValues(out: std.buf.StringBuf, cols: List Column, row: Int, first: Bool): Void
-    requires row >= 0
+  requires row >= 0
 = match cols {
-    Nil -> (),
-    Cons(c, rest) -> {
-        if (!first) bufPushStr(out, ", ") else ();
-        match c {
-            ColF64(_, arr) -> pushRowFloatArr(out, arr, row),
-            ColI64(_, arr) -> pushRowI64Arr(out, arr, row),
-            ColStr(_, arr) -> pushRowStrArr(out, arr, row),
-            ColFlag(_, arr) -> pushRowBoolArr(out, arr, row),
-        };
-        pushRowValues(out, rest, row, false)
-    },
+  Nil -> (),
+  Cons(c, rest) -> {
+    if (!first) bufPushStr(out, ", ") else ();
+    match c {
+      ColF64(_, arr) -> pushRowFloatArr(out, arr, row),
+      ColI64(_, arr) -> pushRowI64Arr(out, arr, row),
+      ColStr(_, arr) -> pushRowStrArr(out, arr, row),
+      ColFlag(_, arr) -> pushRowBoolArr(out, arr, row),
+    };
+    pushRowValues(out, rest, row, false)
+  },
 }
 
 def runOnDataFrame(df: DataFrame, f: LazyFrame -> LazyFrame): DataFrame = {
-    match openMemory() {
-        Err(_) -> df,
-        Ok(db) -> match connect(db) {
-            Err(_) -> { closeDb(db); df },
-            Ok(conn) -> {
-                let ddl = bufNew();
-                bufPushStr(ddl, "CREATE TABLE _df (");
-                pushColSchema(ddl, df.cols, true);
-                bufPushStr(ddl, ")");
-                let okCreate = match exec(conn, bufToString(ddl)) {
-                    Ok(_) -> true,
-                    Err(_) -> false,
-                };
-                if (okCreate && df.numRows > 0) {
-                    let ins = bufNew();
-                    bufPushStr(ins, "INSERT INTO _df VALUES ");
-                    let r = cellNew(0);
-                    while (cellGet(r) < df.numRows)
-                        invariant 0 <= cellGet(r) && cellGet(r) <= df.numRows
-                    {
-                        let idx = cellGet(r);
-                        if (idx > 0) bufPushStr(ins, ", ") else ();
-                        bufPushStr(ins, "(");
-                        pushRowValues(ins, df.cols, idx, true);
-                        bufPushStr(ins, ")");
-                        cellSet(r, idx + 1)
-                    };
-                    let _ = exec(conn, bufToString(ins));
-                    ()
-                } else ();
-                let outDf = if (okCreate) {
-                    match collectWith(conn, f(scanTable("_df"))) {
-                        Ok(resDf) -> resDf,
-                        Err(_) -> df,
-                    }
-                } else df;
-                disconnect(conn);
-                closeDb(db);
-                outDf
-            },
-        },
-    }
+  match openMemory() {
+    Err(_) -> df,
+    Ok(db) -> match connect(db) {
+      Err(_) -> { closeDb(db); df },
+      Ok(conn) -> {
+        let ddl = bufNew();
+        bufPushStr(ddl, "CREATE TABLE _df (");
+        pushColSchema(ddl, df.cols, true);
+        bufPushStr(ddl, ")");
+        let okCreate = match exec(conn, bufToString(ddl)) {
+          Ok(_) -> true,
+          Err(_) -> false,
+        };
+        if (okCreate && df.numRows > 0) {
+          let ins = bufNew();
+          bufPushStr(ins, "INSERT INTO _df VALUES ");
+          let r = cellNew(0);
+          while (cellGet(r) < df.numRows)
+            invariant 0 <= cellGet(r) && cellGet(r) <= df.numRows
+          {
+            let idx = cellGet(r);
+            if (idx > 0) bufPushStr(ins, ", ") else ();
+            bufPushStr(ins, "(");
+            pushRowValues(ins, df.cols, idx, true);
+            bufPushStr(ins, ")");
+            cellSet(r, idx + 1)
+          };
+          let _ = exec(conn, bufToString(ins));
+          ()
+        } else ();
+        let outDf = if (okCreate) {
+          match collectWith(conn, f(scanTable("_df"))) {
+            Ok(resDf) -> resDf,
+            Err(_) -> df,
+          }
+        } else df;
+        disconnect(conn);
+        closeDb(db);
+        outDf
+      },
+    },
+  }
 }
 
 instance Frame DataFrame {
-    def frameSelect(exprs, df) = runOnDataFrame(df, (lf) -> frameSelect(exprs, lf))
-    def frameSelectCols(names, df) = match dfSelect(df, names) {
-        Ok(out) -> out,
-        Err(_) -> df,
-    }
-    def frameWithColumns(exprs, df) = runOnDataFrame(df, (lf) -> frameWithColumns(exprs, lf))
-    def frameFilter(pred, df) = runOnDataFrame(df, (lf) -> frameFilter(pred, lf))
-    def frameDropNulls(cols, df) = runOnDataFrame(df, (lf) -> frameDropNulls(cols, lf))
-    def frameGroupByAgg(keys, aggs, df) = runOnDataFrame(df, (lf) -> frameGroupByAgg(keys, aggs, lf))
-    def frameSortAsc(colName, df) = runOnDataFrame(df, (lf) -> frameSortAsc(colName, lf))
-    def frameSortDesc(colName, df) = runOnDataFrame(df, (lf) -> frameSortDesc(colName, lf))
-    def frameLimit(n, df) = dfSliceRaw(df, 0, n)
-    def frameOffset(n, df) = dfSliceRaw(df, n, df.numRows)
-    def frameUnique(df) = runOnDataFrame(df, (lf) -> frameUnique(lf))
+  def frameSelect(exprs, df) = runOnDataFrame(df, (lf) -> frameSelect(exprs, lf))
+  def frameSelectCols(names, df) = match dfSelect(df, names) {
+    Ok(out) -> out,
+    Err(_) -> df,
+  }
+  def frameWithColumns(exprs, df) = runOnDataFrame(df, (lf) -> frameWithColumns(exprs, lf))
+  def frameFilter(pred, df) = runOnDataFrame(df, (lf) -> frameFilter(pred, lf))
+  def frameDropNulls(cols, df) = runOnDataFrame(df, (lf) -> frameDropNulls(cols, lf))
+  def frameGroupByAgg(keys, aggs, df) = runOnDataFrame(df, (lf) -> frameGroupByAgg(keys, aggs, lf))
+  def frameSortAsc(colName, df) = runOnDataFrame(df, (lf) -> frameSortAsc(colName, lf))
+  def frameSortDesc(colName, df) = runOnDataFrame(df, (lf) -> frameSortDesc(colName, lf))
+  def frameLimit(n, df) = dfSliceRaw(df, 0, n)
+  def frameOffset(n, df) = dfSliceRaw(df, n, df.numRows)
+  def frameUnique(df) = runOnDataFrame(df, (lf) -> frameUnique(lf))
 }
 
 // ---- Materialization & streaming sink ----
 
 pub def collectWith(conn: Connection, lf: LazyFrame): Result DataFrame String = match lf {
-    LazyFrame(q) -> {
-        let r = runQuery(conn, q)?;
-        let df = dfFromResult(r);
-        closeResult(r);
-        Ok(df)
-    },
+  LazyFrame(q) -> {
+    let r = runQuery(conn, q)?;
+    let df = dfFromResult(r);
+    closeResult(r);
+    Ok(df)
+  },
 }
 
 pub def collect(lf: LazyFrame): Result DataFrame String = {
-    let db = openMemory()?;
-    let conn = connect(db)?;
-    let res = collectWith(conn, lf);
-    disconnect(conn);
-    closeDb(db);
-    res
+  let db = openMemory()?;
+  let conn = connect(db)?;
+  let res = collectWith(conn, lf);
+  disconnect(conn);
+  closeDb(db);
+  res
 }
 
 pub def sinkParquetWith(conn: Connection, lf: LazyFrame, path: String): Result Void String = match lf {
-    LazyFrame(q) -> writeQueryParquet(conn, q, path),
+  LazyFrame(q) -> writeQueryParquet(conn, q, path),
 }
 
 pub def sinkParquet(lf: LazyFrame, path: String): Result Void String = {
-    let db = openMemory()?;
-    let conn = connect(db)?;
-    let res = sinkParquetWith(conn, lf, path);
-    disconnect(conn);
-    closeDb(db);
-    res
+  let db = openMemory()?;
+  let conn = connect(db)?;
+  let res = sinkParquetWith(conn, lf, path);
+  disconnect(conn);
+  closeDb(db);
+  res
 }
