@@ -42,22 +42,14 @@ pub verified def colTypeName(c: Column): String = match c {
   ColFlag(_, _) -> "Bool",
 }
 
-verified def colsCountLoop(cols: List Column): Int = {
-  let cur = cellNew(cols);
-  let cnt = cellNew(0);
-  while (match cellGet(cur) { Nil -> false, _ -> true })
-    invariant cellGet(cnt) >= 0 && cellGet(cnt) <= 2147483647
-  {
-    let c = cellGet(cnt);
-    let nextC = if (c < 2147483647) c + 1 else c;
-    let nextCur = match cellGet(cur) {
-      Cons(_, rest) -> rest,
-      Nil -> Nil,
-    };
-    cellSet(cnt, nextC);
-    cellSet(cur, nextCur)
-  };
-  cellGet(cnt)
+verified def colsCountLoop(cols: List Column): Int =
+  for (cur = cols, cnt = 0)
+  invariant cnt >= 0 && cnt <= 2147483647
+{
+  match cur {
+    Cons(_, rest) -> continue(rest, if (cnt < 2147483647) cnt + 1 else cnt),
+    Nil -> cnt,
+  }
 }
 
 pub verified def dfHeight(df: DataFrame): Int
@@ -66,22 +58,14 @@ pub verified def dfHeight(df: DataFrame): Int
 
 pub verified def dfWidth(df: DataFrame): Int
   ensures r -> r >= 0
-= {
-  let cur = cellNew(df.cols);
-  let cnt = cellNew(0);
-  while (match cellGet(cur) { Nil -> false, _ -> true })
-    invariant cellGet(cnt) >= 0 && cellGet(cnt) <= 2147483647
-  {
-    let c = cellGet(cnt);
-    let nextC = if (c < 2147483647) c + 1 else c;
-    let nextCur = match cellGet(cur) {
-      Cons(_, rest) -> rest,
-      Nil -> Nil,
-    };
-    cellSet(cnt, nextC);
-    cellSet(cur, nextCur)
-  };
-  cellGet(cnt)
+=
+  for (cur = df.cols, cnt = 0)
+  invariant cnt >= 0 && cnt <= 2147483647
+{
+  match cur {
+    Cons(_, rest) -> continue(rest, if (cnt < 2147483647) cnt + 1 else cnt),
+    Nil -> cnt,
+  }
 }
 
 verified def mapColNamesRec(cols: List Column): List String = match cols {
@@ -95,13 +79,13 @@ def resColToBoolArray(res: QueryResult, col: Int): MutArray Bool = {
   let rawN = i64ToInt(resRowCount(res));
   let n = if (rawN < 0) 0 else rawN;
   let arr = arrayNew(n, false);
-  let i = cellNew(0);
-  while (cellGet(i) < n)
-    invariant 0 <= cellGet(i) && cellGet(i) <= n && arrayLen(arr) == n
+  for (i = 0)
+    invariant 0 <= i && i <= n && arrayLen(arr) == n
   {
-    let idx = cellGet(i);
-    arraySet(arr, idx, resGetBool(res, col, intToI64(idx)));
-    cellSet(i, idx + 1)
+    if (i < n) {
+      arraySet(arr, i, resGetBool(res, col, intToI64(i)));
+      continue(i + 1)
+    } else ()
   };
   arr
 }
@@ -215,13 +199,13 @@ verified def sliceFloatArr(arr: MutArray Float, start: Int, len: Int): MutArray 
   let avail = cap - s;
   let n = if (len < 0) 0 else if (len > avail) avail else len;
   let out = arrayNew(n, 0.0);
-  let i = cellNew(0);
-  while (cellGet(i) < n)
-    invariant 0 <= cellGet(i) && cellGet(i) <= n && arrayLen(out) == n
+  for (i = 0)
+    invariant 0 <= i && i <= n && arrayLen(out) == n
   {
-    let k = cellGet(i);
-    arraySet(out, k, arrayGet(arr, s + k));
-    cellSet(i, k + 1)
+    if (i < n) {
+      arraySet(out, i, arrayGet(arr, s + i));
+      continue(i + 1)
+    } else ()
   };
   out
 }
@@ -232,13 +216,13 @@ verified def sliceI64Arr(arr: MutArray Int64, start: Int, len: Int): MutArray In
   let avail = cap - s;
   let n = if (len < 0) 0 else if (len > avail) avail else len;
   let out = arrayNew(n, intToI64(0));
-  let i = cellNew(0);
-  while (cellGet(i) < n)
-    invariant 0 <= cellGet(i) && cellGet(i) <= n && arrayLen(out) == n
+  for (i = 0)
+    invariant 0 <= i && i <= n && arrayLen(out) == n
   {
-    let k = cellGet(i);
-    arraySet(out, k, arrayGet(arr, s + k));
-    cellSet(i, k + 1)
+    if (i < n) {
+      arraySet(out, i, arrayGet(arr, s + i));
+      continue(i + 1)
+    } else ()
   };
   out
 }
@@ -249,13 +233,13 @@ verified def sliceStrArr(arr: MutArray String, start: Int, len: Int): MutArray S
   let avail = cap - s;
   let n = if (len < 0) 0 else if (len > avail) avail else len;
   let out = arrayNew(n, "");
-  let i = cellNew(0);
-  while (cellGet(i) < n)
-    invariant 0 <= cellGet(i) && cellGet(i) <= n && arrayLen(out) == n
+  for (i = 0)
+    invariant 0 <= i && i <= n && arrayLen(out) == n
   {
-    let k = cellGet(i);
-    arraySet(out, k, arrayGet(arr, s + k));
-    cellSet(i, k + 1)
+    if (i < n) {
+      arraySet(out, i, arrayGet(arr, s + i));
+      continue(i + 1)
+    } else ()
   };
   out
 }
@@ -266,13 +250,13 @@ verified def sliceBoolArr(arr: MutArray Bool, start: Int, len: Int): MutArray Bo
   let avail = cap - s;
   let n = if (len < 0) 0 else if (len > avail) avail else len;
   let out = arrayNew(n, false);
-  let i = cellNew(0);
-  while (cellGet(i) < n)
-    invariant 0 <= cellGet(i) && cellGet(i) <= n && arrayLen(out) == n
+  for (i = 0)
+    invariant 0 <= i && i <= n && arrayLen(out) == n
   {
-    let k = cellGet(i);
-    arraySet(out, k, arrayGet(arr, s + k));
-    cellSet(i, k + 1)
+    if (i < n) {
+      arraySet(out, i, arrayGet(arr, s + i));
+      continue(i + 1)
+    } else ()
   };
   out
 }
@@ -320,14 +304,14 @@ verified def colI64ToSeries(arr: MutArray Int64, rawLen: Int): Series = {
   let n = if (rawLen < 0) 0 else rawLen;
   let copyN = if (n < cap) n else cap;
   let out = arrayNew(copyN, 0.0);
-  let i = cellNew(0);
-  while (cellGet(i) < copyN)
-    invariant 0 <= cellGet(i) && cellGet(i) <= copyN && arrayLen(out) == copyN
-    decreases copyN - cellGet(i)
+  for (i = 0)
+    invariant 0 <= i && i <= copyN && arrayLen(out) == copyN
+    decreases copyN - i
   {
-    let idx = cellGet(i);
-    arraySet(out, idx, intToFloat(i64ToInt(arrayGet(arr, idx))));
-    cellSet(i, idx + 1)
+    if (i < copyN) {
+      arraySet(out, i, intToFloat(i64ToInt(arrayGet(arr, i))));
+      continue(i + 1)
+    } else ()
   };
   MkSeries { len: rawLen, values: out }
 }
@@ -408,14 +392,14 @@ pub verified def dfFormat(df: DataFrame, maxRows: Int): String = {
   bufPushStr(out, "\n");
   let rows = if (df.numRows < 0) 0 else df.numRows;
   let lim = if (maxRows < 0) 0 else if (maxRows < rows) maxRows else rows;
-  let r = cellNew(0);
-  while (cellGet(r) < lim)
-    invariant 0 <= cellGet(r) && cellGet(r) <= lim
+  for (r = 0)
+    invariant 0 <= r && r <= lim
   {
-    let idx = cellGet(r);
-    pushRowCells(out, df.cols, idx, true);
-    bufPushStr(out, "\n");
-    cellSet(r, idx + 1)
+    if (r < lim) {
+      pushRowCells(out, df.cols, r, true);
+      bufPushStr(out, "\n");
+      continue(r + 1)
+    } else ()
   };
   bufToString(out)
 }
