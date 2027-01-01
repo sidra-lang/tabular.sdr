@@ -4,5 +4,5 @@ src_dir = "src"
 tests = ["tests/spec.sdr"]
 
 [deps]
-duckdb = { git = "github.com/sidra-lang/duckdb.sdr", version = "0.2.0" }
-num = { git = "github.com/sidra-lang/num.sdr", version = "0.3.3", rev = "02905afb71d2731a9470913c1cfa1aaf71e8a548" }
+duckdb = { git = "github.com/sidra-lang/duckdb.sdr", version = "0.2.1" }
+num = { git = "github.com/sidra-lang/num.sdr", version = "0.3.4" }

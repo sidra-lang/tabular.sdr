@@ -4,13 +4,13 @@ version = 2
 [[pkg]]
 name = "duckdb"
 url = "github.com/sidra-lang/duckdb.sdr"
-version = "0.2.0"
-rev = "5a4162b905527def23d9c45d8829510189ec2228"
-sha256 = "d067dcd4e09729851b5e0163477ec933ce0796562167ca5a5acc8a63b44ebbd7"
+version = "0.2.1"
+rev = "fb82cf041b366e250cbf50c8e55dc3d3ab1d8866"
+sha256 = "a80ce5626f8b0e83ac720ee64f67524e260ef955dc2b664c6f09f9ceedeab8c6"
 
 [[pkg]]
 name = "num"
 url = "github.com/sidra-lang/num.sdr"
-version = "0.3.3"
-rev = "02905afb71d2731a9470913c1cfa1aaf71e8a548"
-sha256 = "f557b16ab7e4cd91f078a7db6039b83b930760c3c2da0677c24c65dc0a0d1913"
+version = "0.3.4"
+rev = "49dbca58c84a2918c8ec5ceded0d340376c9b012"
+sha256 = "48c07c12f6ddb87f2447710d18837c45a0bafd02416595e3079e314ccfa8d4aa"
