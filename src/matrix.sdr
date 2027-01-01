@@ -8,264 +8,264 @@ use std.map.{Map, mapNew, mapGet, mapInsert}
 use std.str.{intToStr, i64ToStr}
 use std.vec.{vecNew, vecLen, vecPush, vecGetOr}
 use num.{
-    NdArray, MutNdArray, NumErr, formatErr, nan64,
-    mutUninit, mutFull, mutSetFlat, mutSet2d, freeze, ndim, lenChecked, get1
+  NdArray, MutNdArray, NumErr, formatErr, nan64,
+  mutUninit, mutFull, mutSetFlat, mutSet2d, freeze, ndim, lenChecked, get1
 }
 use tabular.series.{Series, MkSeries}
 use tabular.frame.{DataFrame, Column, ColF64, ColI64, ColStr, ColFlag, dfHeight}
 
 /// Pivoted `(T, N)` panel matrix produced from a long-format `DataFrame`.
 pub data PanelMatrix {
-    times: ImmArray String,
-    entities: ImmArray String,
-    values: NdArray Float,
+  times: ImmArray String,
+  entities: ImmArray String,
+  values: NdArray Float,
 }
 
 def ignoreNumWrite(_r: Result Void NumErr): Void = ()
 
 def mapNumErr(r: Result a NumErr): Result a String = match r {
-    Ok(v) -> Ok(v),
-    Err(e) -> Err(formatErr(e)),
+  Ok(v) -> Ok(v),
+  Err(e) -> Err(formatErr(e)),
 }
 
 def findColumn(cols: List Column, name: String): Option Column = match cols {
-    Nil -> None,
-    Cons(c, rest) -> {
-        let cname = match c {
-            ColF64(n, _) -> n,
-            ColI64(n, _) -> n,
-            ColStr(n, _) -> n,
-            ColFlag(n, _) -> n,
-        };
-        if (cname == name) Some(c) else findColumn(rest, name)
-    },
+  Nil -> None,
+  Cons(c, rest) -> {
+    let cname = match c {
+      ColF64(n, _) -> n,
+      ColI64(n, _) -> n,
+      ColStr(n, _) -> n,
+      ColFlag(n, _) -> n,
+    };
+    if (cname == name) Some(c) else findColumn(rest, name)
+  },
 }
 
 /// Convert a 1D `Series` into an immutable `num.NdArray Float`.
 pub def seriesToNd(s: Series): Result (NdArray Float) String = {
-    let n = s.len;
-    let cap = arrayLen(s.values);
-    let eff = if (n < 0) 0 else if (n > cap) cap else n;
-    let m: MutNdArray Float = mapNumErr(mutUninit([eff]))?;
-    let i = cell 0;
-    while (@i < eff) {
-        ignoreNumWrite(mutSetFlat(m, intToI64(@i), arrayGet(s.values, @i)));
-        i <- @i + 1
-    };
-    Ok(freeze(m))
+  let n = s.len;
+  let cap = arrayLen(s.values);
+  let eff = if (n < 0) 0 else if (n > cap) cap else n;
+  let m: MutNdArray Float = mapNumErr(mutUninit([eff]))?;
+  let i = cell 0;
+  while (@i < eff) {
+    ignoreNumWrite(mutSetFlat(m, intToI64(@i), arrayGet(s.values, @i)));
+    i <- @i + 1
+  };
+  Ok(freeze(m))
 }
 
 /// Convert a 1D `num.NdArray Float` into a `Series`.
 pub def seriesFromNd(a: NdArray Float): Result Series String = {
-    if (ndim(a) != 1) Err("seriesFromNd: expected rank 1 array, got rank " + intToStr(ndim(a)))
-    else {
-        let n = mapNumErr(lenChecked(a))?;
-        let arr = arrayNew(n, nan64());
-        let i = cell 0;
-        while (@i < n) {
-            let v = mapNumErr(get1(a, @i))?;
-            arraySet(arr, @i, v);
-            i <- @i + 1
-        };
-        Ok(MkSeries { len: n, values: arr })
-    }
+  if (ndim(a) != 1) Err("seriesFromNd: expected rank 1 array, got rank " + intToStr(ndim(a)))
+  else {
+    let n = mapNumErr(lenChecked(a))?;
+    let arr = arrayNew(n, nan64());
+    let i = cell 0;
+    while (@i < n) {
+      let v = mapNumErr(get1(a, @i))?;
+      arraySet(arr, @i, v);
+      i <- @i + 1
+    };
+    Ok(MkSeries { len: n, values: arr })
+  }
 }
 
 /// Extract a numeric (`Float` / `Int64` / `Bool`) column from `DataFrame` as a 1D `NdArray Float`.
 /// Rejects columns shorter than `dfHeight(df)`. Note: `Int64` values beyond `2^53` round in IEEE-754 f64.
 pub def dfColToNd(df: DataFrame, name: String): Result (NdArray Float) String =
-    match findColumn(df.cols, name) {
-        None -> Err("dfColToNd: column not found: " + name),
-        Some(col) -> {
-            let n = dfHeight(df);
-            match col {
-                ColF64(_, arr) ->
-                    if (arrayLen(arr) < n) {
-                        Err("dfColToNd: column '" + name + "' length " + intToStr(arrayLen(arr)) + " < DataFrame height " + intToStr(n))
-                    } else {
-                        let m: MutNdArray Float = mapNumErr(mutUninit([n]))?;
-                        let i = cell 0;
-                        while (@i < n) {
-                            ignoreNumWrite(mutSetFlat(m, intToI64(@i), arrayGet(arr, @i)));
-                            i <- @i + 1
-                        };
-                        Ok(freeze(m))
-                    },
-                ColI64(_, arr) ->
-                    if (arrayLen(arr) < n) {
-                        Err("dfColToNd: column '" + name + "' length " + intToStr(arrayLen(arr)) + " < DataFrame height " + intToStr(n))
-                    } else {
-                        let m: MutNdArray Float = mapNumErr(mutUninit([n]))?;
-                        let i = cell 0;
-                        while (@i < n) {
-                            ignoreNumWrite(mutSetFlat(m, intToI64(@i), i64ToFloat(arrayGet(arr, @i))));
-                            i <- @i + 1
-                        };
-                        Ok(freeze(m))
-                    },
-                ColFlag(_, arr) ->
-                    if (arrayLen(arr) < n) {
-                        Err("dfColToNd: column '" + name + "' length " + intToStr(arrayLen(arr)) + " < DataFrame height " + intToStr(n))
-                    } else {
-                        let m: MutNdArray Float = mapNumErr(mutUninit([n]))?;
-                        let i = cell 0;
-                        while (@i < n) {
-                            let v = if (arrayGet(arr, @i)) 1.0 else 0.0;
-                            ignoreNumWrite(mutSetFlat(m, intToI64(@i), v));
-                            i <- @i + 1
-                        };
-                        Ok(freeze(m))
-                    },
-                ColStr(_, _) -> Err("dfColToNd: column '" + name + "' is String, expected numeric"),
-            }
-        },
-    }
+  match findColumn(df.cols, name) {
+    None -> Err("dfColToNd: column not found: " + name),
+    Some(col) -> {
+      let n = dfHeight(df);
+      match col {
+        ColF64(_, arr) ->
+          if (arrayLen(arr) < n) {
+            Err("dfColToNd: column '" + name + "' length " + intToStr(arrayLen(arr)) + " < DataFrame height " + intToStr(n))
+          } else {
+            let m: MutNdArray Float = mapNumErr(mutUninit([n]))?;
+            let i = cell 0;
+            while (@i < n) {
+              ignoreNumWrite(mutSetFlat(m, intToI64(@i), arrayGet(arr, @i)));
+              i <- @i + 1
+            };
+            Ok(freeze(m))
+          },
+        ColI64(_, arr) ->
+          if (arrayLen(arr) < n) {
+            Err("dfColToNd: column '" + name + "' length " + intToStr(arrayLen(arr)) + " < DataFrame height " + intToStr(n))
+          } else {
+            let m: MutNdArray Float = mapNumErr(mutUninit([n]))?;
+            let i = cell 0;
+            while (@i < n) {
+              ignoreNumWrite(mutSetFlat(m, intToI64(@i), i64ToFloat(arrayGet(arr, @i))));
+              i <- @i + 1
+            };
+            Ok(freeze(m))
+          },
+        ColFlag(_, arr) ->
+          if (arrayLen(arr) < n) {
+            Err("dfColToNd: column '" + name + "' length " + intToStr(arrayLen(arr)) + " < DataFrame height " + intToStr(n))
+          } else {
+            let m: MutNdArray Float = mapNumErr(mutUninit([n]))?;
+            let i = cell 0;
+            while (@i < n) {
+              let v = if (arrayGet(arr, @i)) 1.0 else 0.0;
+              ignoreNumWrite(mutSetFlat(m, intToI64(@i), v));
+              i <- @i + 1
+            };
+            Ok(freeze(m))
+          },
+        ColStr(_, _) -> Err("dfColToNd: column '" + name + "' is String, expected numeric"),
+      }
+    },
+  }
 
 /// Pack multiple numeric columns of `DataFrame` into a 2D `[numRows, K]` `NdArray Float`.
 pub def dfColsToMatrix(df: DataFrame, names: List String): Result (NdArray Float) String = {
-    let nRows = dfHeight(df);
-    let nCols = len(names);
-    let m: MutNdArray Float = mapNumErr(mutFull([nRows, nCols], nan64()))?;
-    let cur = cell names;
-    let c = cell 0;
-    let err = cell None;
-    while (@c < nCols && match @err { None -> true, Some(_) -> false }) {
-        match @cur {
-            Cons(colName, rest) -> {
-                match dfColToNd(df, colName) {
-                    Err(e) -> err <- Some(e),
-                    Ok(colNd) -> {
-                        let r = cell 0;
-                        while (@r < nRows) {
-                            let v = match get1(colNd, @r) { Ok(x) -> x, Err(_) -> nan64() };
-                            ignoreNumWrite(mutSet2d(m, @r, @c, v));
-                            r <- @r + 1
-                        };
-                        cur <- rest;
-                        c <- @c + 1
-                    },
-                }
-            },
-            Nil -> c <- nCols,
+  let nRows = dfHeight(df);
+  let nCols = len(names);
+  let m: MutNdArray Float = mapNumErr(mutFull([nRows, nCols], nan64()))?;
+  let cur = cell names;
+  let c = cell 0;
+  let err = cell None;
+  while (@c < nCols && match @err { None -> true, Some(_) -> false }) {
+    match @cur {
+      Cons(colName, rest) -> {
+        match dfColToNd(df, colName) {
+          Err(e) -> err <- Some(e),
+          Ok(colNd) -> {
+            let r = cell 0;
+            while (@r < nRows) {
+              let v = match get1(colNd, @r) { Ok(x) -> x, Err(_) -> nan64() };
+              ignoreNumWrite(mutSet2d(m, @r, @c, v));
+              r <- @r + 1
+            };
+            cur <- rest;
+            c <- @c + 1
+          },
         }
-    };
-    match @err {
-        Some(e) -> Err(e),
-        None -> Ok(freeze(m)),
+      },
+      Nil -> c <- nCols,
     }
+  };
+  match @err {
+    Some(e) -> Err(e),
+    None -> Ok(freeze(m)),
+  }
 }
 
 def colToKeyStrings(col: Column, nRows: Int, colName: String): Result (MutArray String) String =
-    match col {
-        ColStr(_, arr) ->
-            if (arrayLen(arr) < nRows) {
-                Err("dfPivotToPanel: key column '" + colName + "' length " + intToStr(arrayLen(arr)) + " < DataFrame height " + intToStr(nRows))
-            } else {
-                let out = arrayNew(nRows, "");
-                let i = cell 0;
-                while (@i < nRows) {
-                    arraySet(out, @i, arrayGet(arr, @i));
-                    i <- @i + 1
-                };
-                Ok(out)
-            },
-        ColI64(_, arr) ->
-            if (arrayLen(arr) < nRows) {
-                Err("dfPivotToPanel: key column '" + colName + "' length " + intToStr(arrayLen(arr)) + " < DataFrame height " + intToStr(nRows))
-            } else {
-                let out = arrayNew(nRows, "");
-                let i = cell 0;
-                while (@i < nRows) {
-                    arraySet(out, @i, i64ToStr(arrayGet(arr, @i)));
-                    i <- @i + 1
-                };
-                Ok(out)
-            },
-        _ -> Err("dfPivotToPanel: key column '" + colName + "' must be String or Int64"),
-    }
+  match col {
+    ColStr(_, arr) ->
+      if (arrayLen(arr) < nRows) {
+        Err("dfPivotToPanel: key column '" + colName + "' length " + intToStr(arrayLen(arr)) + " < DataFrame height " + intToStr(nRows))
+      } else {
+        let out = arrayNew(nRows, "");
+        let i = cell 0;
+        while (@i < nRows) {
+          arraySet(out, @i, arrayGet(arr, @i));
+          i <- @i + 1
+        };
+        Ok(out)
+      },
+    ColI64(_, arr) ->
+      if (arrayLen(arr) < nRows) {
+        Err("dfPivotToPanel: key column '" + colName + "' length " + intToStr(arrayLen(arr)) + " < DataFrame height " + intToStr(nRows))
+      } else {
+        let out = arrayNew(nRows, "");
+        let i = cell 0;
+        while (@i < nRows) {
+          arraySet(out, @i, i64ToStr(arrayGet(arr, @i)));
+          i <- @i + 1
+        };
+        Ok(out)
+      },
+    _ -> Err("dfPivotToPanel: key column '" + colName + "' must be String or Int64"),
+  }
 
 /// Pivot a long-format `DataFrame` (`timeCol`, `entityCol`, `valueCol`) into a
 /// 2D `(T, N)` `PanelMatrix` with `NaN` for missing `(time, entity)` cells.
 /// Preserves first-seen order of `times` and `entities`; duplicate `(time, entity)`
 /// rows overwrite with the last seen value.
 pub def dfPivotToPanel(
-    df: DataFrame,
-    timeCol: String,
-    entityCol: String,
-    valueCol: String
+  df: DataFrame,
+  timeCol: String,
+  entityCol: String,
+  valueCol: String
 ): Result PanelMatrix String = {
-    let nRows = dfHeight(df);
-    let tColOpt = findColumn(df.cols, timeCol);
-    let eColOpt = findColumn(df.cols, entityCol);
-    match tColOpt {
-        None -> Err("dfPivotToPanel: time column not found: " + timeCol),
-        Some(tCol) -> match eColOpt {
-            None -> Err("dfPivotToPanel: entity column not found: " + entityCol),
-            Some(eCol) -> {
-                let tKeys = colToKeyStrings(tCol, nRows, timeCol)?;
-                let eKeys = colToKeyStrings(eCol, nRows, entityCol)?;
-                let vals = dfColToNd(df, valueCol)?;
-                let tMap: Map String Int = mapNew();
-                let eMap: Map String Int = mapNew();
-                let tVec = vecNew();
-                let eVec = vecNew();
-                let i = cell 0;
-                while (@i < nRows) {
-                    let tk = arrayGet(tKeys, @i);
-                    match mapGet(tMap, tk) {
-                        Some(_) -> (),
-                        None -> {
-                            mapInsert(tMap, tk, vecLen(tVec));
-                            vecPush(tVec, tk)
-                        },
-                    };
-                    let ek = arrayGet(eKeys, @i);
-                    match mapGet(eMap, ek) {
-                        Some(_) -> (),
-                        None -> {
-                            mapInsert(eMap, ek, vecLen(eVec));
-                            vecPush(eVec, ek)
-                        },
-                    };
-                    i <- @i + 1
-                };
-                let nT = vecLen(tVec);
-                let nE = vecLen(eVec);
-                let matMut: MutNdArray Float = mapNumErr(mutFull([nT, nE], nan64()))?;
-                let k = cell 0;
-                while (@k < nRows) {
-                    let tk = arrayGet(tKeys, @k);
-                    let ek = arrayGet(eKeys, @k);
-                    match mapGet(tMap, tk) {
-                        Some(ti) -> match mapGet(eMap, ek) {
-                            Some(ei) -> {
-                                let v = match get1(vals, @k) { Ok(x) -> x, Err(_) -> nan64() };
-                                ignoreNumWrite(mutSet2d(matMut, ti, ei, v))
-                            },
-                            None -> (),
-                        },
-                        None -> (),
-                    };
-                    k <- @k + 1
-                };
-                let tArr = arrayNew(nT, "");
-                let ti = cell 0;
-                while (@ti < nT) {
-                    arraySet(tArr, @ti, vecGetOr(tVec, @ti, ""));
-                    ti <- @ti + 1
-                };
-                let eArr = arrayNew(nE, "");
-                let ei = cell 0;
-                while (@ei < nE) {
-                    arraySet(eArr, @ei, vecGetOr(eVec, @ei, ""));
-                    ei <- @ei + 1
-                };
-                Ok(PanelMatrix {
-                    times: arrayFreeze(tArr),
-                    entities: arrayFreeze(eArr),
-                    values: freeze(matMut),
-                })
+  let nRows = dfHeight(df);
+  let tColOpt = findColumn(df.cols, timeCol);
+  let eColOpt = findColumn(df.cols, entityCol);
+  match tColOpt {
+    None -> Err("dfPivotToPanel: time column not found: " + timeCol),
+    Some(tCol) -> match eColOpt {
+      None -> Err("dfPivotToPanel: entity column not found: " + entityCol),
+      Some(eCol) -> {
+        let tKeys = colToKeyStrings(tCol, nRows, timeCol)?;
+        let eKeys = colToKeyStrings(eCol, nRows, entityCol)?;
+        let vals = dfColToNd(df, valueCol)?;
+        let tMap: Map String Int = mapNew();
+        let eMap: Map String Int = mapNew();
+        let tVec = vecNew();
+        let eVec = vecNew();
+        let i = cell 0;
+        while (@i < nRows) {
+          let tk = arrayGet(tKeys, @i);
+          match mapGet(tMap, tk) {
+            Some(_) -> (),
+            None -> {
+              mapInsert(tMap, tk, vecLen(tVec));
+              vecPush(tVec, tk)
             },
-        },
-    }
+          };
+          let ek = arrayGet(eKeys, @i);
+          match mapGet(eMap, ek) {
+            Some(_) -> (),
+            None -> {
+              mapInsert(eMap, ek, vecLen(eVec));
+              vecPush(eVec, ek)
+            },
+          };
+          i <- @i + 1
+        };
+        let nT = vecLen(tVec);
+        let nE = vecLen(eVec);
+        let matMut: MutNdArray Float = mapNumErr(mutFull([nT, nE], nan64()))?;
+        let k = cell 0;
+        while (@k < nRows) {
+          let tk = arrayGet(tKeys, @k);
+          let ek = arrayGet(eKeys, @k);
+          match mapGet(tMap, tk) {
+            Some(ti) -> match mapGet(eMap, ek) {
+              Some(ei) -> {
+                let v = match get1(vals, @k) { Ok(x) -> x, Err(_) -> nan64() };
+                ignoreNumWrite(mutSet2d(matMut, ti, ei, v))
+              },
+              None -> (),
+            },
+            None -> (),
+          };
+          k <- @k + 1
+        };
+        let tArr = arrayNew(nT, "");
+        let ti = cell 0;
+        while (@ti < nT) {
+          arraySet(tArr, @ti, vecGetOr(tVec, @ti, ""));
+          ti <- @ti + 1
+        };
+        let eArr = arrayNew(nE, "");
+        let ei = cell 0;
+        while (@ei < nE) {
+          arraySet(eArr, @ei, vecGetOr(eVec, @ei, ""));
+          ei <- @ei + 1
+        };
+        Ok(PanelMatrix {
+          times: arrayFreeze(tArr),
+          entities: arrayFreeze(eArr),
+          values: freeze(matMut),
+        })
+      },
+    },
+  }
 }

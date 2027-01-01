@@ -5,417 +5,417 @@ use std.result.{Result, Ok, Err}
 use std.buf.{bufNew, bufPushStr, bufToString}
 use std.str.{intToStr, i64ToStr, floatToStr, boolToStr}
 use duckdb.duckdb.{
-    Connection, QueryResult,
-    ColBool, ColInt64, ColFloat, ColString,
-    openMemory, closeDb, connect, disconnect,
-    query, readParquet, readCsv, closeResult,
-    resRowCount, resColCount, resColName, resColKind,
-    resGetBool, resColToFloatArray, resColToInt64Array, resColToStrArray
+  Connection, QueryResult,
+  ColBool, ColInt64, ColFloat, ColString,
+  openMemory, closeDb, connect, disconnect,
+  query, readParquet, readCsv, closeResult,
+  resRowCount, resColCount, resColName, resColKind,
+  resGetBool, resColToFloatArray, resColToInt64Array, resColToStrArray
 }
 use tabular.series.{Series, MkSeries, isNan}
 
 pub data Column {
-    ColF64(String, MutArray Float),
-    ColI64(String, MutArray Int64),
-    ColStr(String, MutArray String),
-    ColFlag(String, MutArray Bool),
+  ColF64(String, MutArray Float),
+  ColI64(String, MutArray Int64),
+  ColStr(String, MutArray String),
+  ColFlag(String, MutArray Bool),
 }
 
 pub data DataFrame {
-    MkDataFrame {
-        numRows: Int,
-        cols: List Column,
-    },
+  MkDataFrame {
+    numRows: Int,
+    cols: List Column,
+  },
 }
 
 pub verified def colName(c: Column): String = match c {
-    ColF64(n, _) -> n,
-    ColI64(n, _) -> n,
-    ColStr(n, _) -> n,
-    ColFlag(n, _) -> n,
+  ColF64(n, _) -> n,
+  ColI64(n, _) -> n,
+  ColStr(n, _) -> n,
+  ColFlag(n, _) -> n,
 }
 
 pub verified def colTypeName(c: Column): String = match c {
-    ColF64(_, _) -> "Float",
-    ColI64(_, _) -> "Int64",
-    ColStr(_, _) -> "String",
-    ColFlag(_, _) -> "Bool",
+  ColF64(_, _) -> "Float",
+  ColI64(_, _) -> "Int64",
+  ColStr(_, _) -> "String",
+  ColFlag(_, _) -> "Bool",
 }
 
 verified def colsCountLoop(cols: List Column): Int = {
-    let cur = cellNew(cols);
-    let cnt = cellNew(0);
-    while (match cellGet(cur) { Nil -> false, _ -> true })
-        invariant cellGet(cnt) >= 0 && cellGet(cnt) <= 2147483647
-    {
-        let c = cellGet(cnt);
-        let nextC = if (c < 2147483647) c + 1 else c;
-        let nextCur = match cellGet(cur) {
-            Cons(_, rest) -> rest,
-            Nil -> Nil,
-        };
-        cellSet(cnt, nextC);
-        cellSet(cur, nextCur)
+  let cur = cellNew(cols);
+  let cnt = cellNew(0);
+  while (match cellGet(cur) { Nil -> false, _ -> true })
+    invariant cellGet(cnt) >= 0 && cellGet(cnt) <= 2147483647
+  {
+    let c = cellGet(cnt);
+    let nextC = if (c < 2147483647) c + 1 else c;
+    let nextCur = match cellGet(cur) {
+      Cons(_, rest) -> rest,
+      Nil -> Nil,
     };
-    cellGet(cnt)
+    cellSet(cnt, nextC);
+    cellSet(cur, nextCur)
+  };
+  cellGet(cnt)
 }
 
 pub verified def dfHeight(df: DataFrame): Int
-    ensures r -> r == df.numRows
+  ensures r -> r == df.numRows
 = df.numRows
 
 pub verified def dfWidth(df: DataFrame): Int
-    ensures r -> r >= 0
+  ensures r -> r >= 0
 = {
-    let cur = cellNew(df.cols);
-    let cnt = cellNew(0);
-    while (match cellGet(cur) { Nil -> false, _ -> true })
-        invariant cellGet(cnt) >= 0 && cellGet(cnt) <= 2147483647
-    {
-        let c = cellGet(cnt);
-        let nextC = if (c < 2147483647) c + 1 else c;
-        let nextCur = match cellGet(cur) {
-            Cons(_, rest) -> rest,
-            Nil -> Nil,
-        };
-        cellSet(cnt, nextC);
-        cellSet(cur, nextCur)
+  let cur = cellNew(df.cols);
+  let cnt = cellNew(0);
+  while (match cellGet(cur) { Nil -> false, _ -> true })
+    invariant cellGet(cnt) >= 0 && cellGet(cnt) <= 2147483647
+  {
+    let c = cellGet(cnt);
+    let nextC = if (c < 2147483647) c + 1 else c;
+    let nextCur = match cellGet(cur) {
+      Cons(_, rest) -> rest,
+      Nil -> Nil,
     };
-    cellGet(cnt)
+    cellSet(cnt, nextC);
+    cellSet(cur, nextCur)
+  };
+  cellGet(cnt)
 }
 
 verified def mapColNamesRec(cols: List Column): List String = match cols {
-    Nil -> Nil,
-    Cons(c, rest) -> Cons(colName(c), mapColNamesRec(rest)),
+  Nil -> Nil,
+  Cons(c, rest) -> Cons(colName(c), mapColNamesRec(rest)),
 }
 
 pub verified def dfColNames(df: DataFrame): List String = mapColNamesRec(df.cols)
 
 def resColToBoolArray(res: QueryResult, col: Int): MutArray Bool = {
-    let rawN = i64ToInt(resRowCount(res));
-    let n = if (rawN < 0) 0 else rawN;
-    let arr = arrayNew(n, false);
-    let i = cellNew(0);
-    while (cellGet(i) < n)
-        invariant 0 <= cellGet(i) && cellGet(i) <= n && arrayLen(arr) == n
-    {
-        let idx = cellGet(i);
-        arraySet(arr, idx, resGetBool(res, col, intToI64(idx)));
-        cellSet(i, idx + 1)
-    };
-    arr
+  let rawN = i64ToInt(resRowCount(res));
+  let n = if (rawN < 0) 0 else rawN;
+  let arr = arrayNew(n, false);
+  let i = cellNew(0);
+  while (cellGet(i) < n)
+    invariant 0 <= cellGet(i) && cellGet(i) <= n && arrayLen(arr) == n
+  {
+    let idx = cellGet(i);
+    arraySet(arr, idx, resGetBool(res, col, intToI64(idx)));
+    cellSet(i, idx + 1)
+  };
+  arr
 }
 
 def buildColsRec(res: QueryResult, idx: Int, total: Int): List Column =
-    if (idx >= total) Nil
-    else {
-        let nm = resColName(res, idx);
-        let col = match resColKind(res, idx) {
-            ColFloat -> ColF64(nm, resColToFloatArray(res, idx)),
-            ColInt64 -> ColI64(nm, resColToInt64Array(res, idx)),
-            ColBool -> ColFlag(nm, resColToBoolArray(res, idx)),
-            ColString -> ColStr(nm, resColToStrArray(res, idx)),
-        };
-        Cons(col, buildColsRec(res, idx + 1, total))
-    }
+  if (idx >= total) Nil
+  else {
+    let nm = resColName(res, idx);
+    let col = match resColKind(res, idx) {
+      ColFloat -> ColF64(nm, resColToFloatArray(res, idx)),
+      ColInt64 -> ColI64(nm, resColToInt64Array(res, idx)),
+      ColBool -> ColFlag(nm, resColToBoolArray(res, idx)),
+      ColString -> ColStr(nm, resColToStrArray(res, idx)),
+    };
+    Cons(col, buildColsRec(res, idx + 1, total))
+  }
 
 pub def dfFromResult(res: QueryResult): DataFrame = {
-    let rawN = i64ToInt(resRowCount(res));
-    let n = if (rawN < 0) 0 else rawN;
-    MkDataFrame {
-        numRows: n,
-        cols: buildColsRec(res, 0, resColCount(res)),
-    }
+  let rawN = i64ToInt(resRowCount(res));
+  let n = if (rawN < 0) 0 else rawN;
+  MkDataFrame {
+    numRows: n,
+    cols: buildColsRec(res, 0, resColCount(res)),
+  }
 }
 
 // Zero-boilerplate direct file readers (auto-managed ephemeral DuckDB engine).
 pub def dfReadParquet(path: String): Result DataFrame String = {
-    let db = openMemory()?;
-    let conn = connect(db)?;
-    let res = readParquet(conn, path);
-    match res {
-        Err(e) -> { disconnect(conn); closeDb(db); Err(e) },
-        Ok(r) -> {
-            let df = dfFromResult(r);
-            closeResult(r);
-            disconnect(conn);
-            closeDb(db);
-            Ok(df)
-        },
-    }
+  let db = openMemory()?;
+  let conn = connect(db)?;
+  let res = readParquet(conn, path);
+  match res {
+    Err(e) -> { disconnect(conn); closeDb(db); Err(e) },
+    Ok(r) -> {
+      let df = dfFromResult(r);
+      closeResult(r);
+      disconnect(conn);
+      closeDb(db);
+      Ok(df)
+    },
+  }
 }
 
 pub def dfReadCsv(path: String): Result DataFrame String = {
-    let db = openMemory()?;
-    let conn = connect(db)?;
-    let res = readCsv(conn, path);
-    match res {
-        Err(e) -> { disconnect(conn); closeDb(db); Err(e) },
-        Ok(r) -> {
-            let df = dfFromResult(r);
-            closeResult(r);
-            disconnect(conn);
-            closeDb(db);
-            Ok(df)
-        },
-    }
+  let db = openMemory()?;
+  let conn = connect(db)?;
+  let res = readCsv(conn, path);
+  match res {
+    Err(e) -> { disconnect(conn); closeDb(db); Err(e) },
+    Ok(r) -> {
+      let df = dfFromResult(r);
+      closeResult(r);
+      disconnect(conn);
+      closeDb(db);
+      Ok(df)
+    },
+  }
 }
 
 verified def findCol(cols: List Column, target: String): Option Column = match cols {
-    Nil -> None,
-    Cons(c, rest) ->
-        if (colName(c) == target) Some(c)
-        else findCol(rest, target),
+  Nil -> None,
+  Cons(c, rest) ->
+    if (colName(c) == target) Some(c)
+    else findCol(rest, target),
 }
 
 verified def listHasStr(xs: List String, target: String): Bool = match xs {
-    Nil -> false,
-    Cons(h, t) -> if (h == target) true else listHasStr(t, target),
+  Nil -> false,
+  Cons(h, t) -> if (h == target) true else listHasStr(t, target),
 }
 
 verified def selectColsRec(allCols: List Column, names: List String): Result (List Column) String = match names {
-    Nil -> Ok(Nil),
-    Cons(nm, rest) -> match findCol(allCols, nm) {
-        None -> Err("column not found: " + nm),
-        Some(c) -> {
-            let tail = selectColsRec(allCols, rest)?;
-            Ok(Cons(c, tail))
-        },
+  Nil -> Ok(Nil),
+  Cons(nm, rest) -> match findCol(allCols, nm) {
+    None -> Err("column not found: " + nm),
+    Some(c) -> {
+      let tail = selectColsRec(allCols, rest)?;
+      Ok(Cons(c, tail))
     },
+  },
 }
 
 pub verified def dfSelect(df: DataFrame, names: List String): Result DataFrame String = {
-    let selected = selectColsRec(df.cols, names)?;
-    Ok(MkDataFrame { numRows: df.numRows, cols: selected })
+  let selected = selectColsRec(df.cols, names)?;
+  Ok(MkDataFrame { numRows: df.numRows, cols: selected })
 }
 
 verified def dropColsRec(cols: List Column, names: List String): List Column = match cols {
-    Nil -> Nil,
-    Cons(c, rest) ->
-        if (listHasStr(names, colName(c))) dropColsRec(rest, names)
-        else Cons(c, dropColsRec(rest, names)),
+  Nil -> Nil,
+  Cons(c, rest) ->
+    if (listHasStr(names, colName(c))) dropColsRec(rest, names)
+    else Cons(c, dropColsRec(rest, names)),
 }
 
 pub verified def dfDrop(df: DataFrame, names: List String): DataFrame =
-    MkDataFrame { numRows: df.numRows, cols: dropColsRec(df.cols, names) }
+  MkDataFrame { numRows: df.numRows, cols: dropColsRec(df.cols, names) }
 
 verified def replaceOrAppendCol(cols: List Column, newCol: Column): List Column = match cols {
-    Nil -> [newCol],
-    Cons(c, rest) ->
-        if (colName(c) == colName(newCol)) Cons(newCol, rest)
-        else Cons(c, replaceOrAppendCol(rest, newCol)),
+  Nil -> [newCol],
+  Cons(c, rest) ->
+    if (colName(c) == colName(newCol)) Cons(newCol, rest)
+    else Cons(c, replaceOrAppendCol(rest, newCol)),
 }
 
 pub verified def dfWithColumn(df: DataFrame, col: Column): DataFrame =
-    MkDataFrame { numRows: df.numRows, cols: replaceOrAppendCol(df.cols, col) }
+  MkDataFrame { numRows: df.numRows, cols: replaceOrAppendCol(df.cols, col) }
 
 verified def sliceFloatArr(arr: MutArray Float, start: Int, len: Int): MutArray Float = {
-    let cap = arrayLen(arr);
-    let s = if (start < 0) 0 else if (start > cap) cap else start;
-    let avail = cap - s;
-    let n = if (len < 0) 0 else if (len > avail) avail else len;
-    let out = arrayNew(n, 0.0);
-    let i = cellNew(0);
-    while (cellGet(i) < n)
-        invariant 0 <= cellGet(i) && cellGet(i) <= n && arrayLen(out) == n
-    {
-        let k = cellGet(i);
-        arraySet(out, k, arrayGet(arr, s + k));
-        cellSet(i, k + 1)
-    };
-    out
+  let cap = arrayLen(arr);
+  let s = if (start < 0) 0 else if (start > cap) cap else start;
+  let avail = cap - s;
+  let n = if (len < 0) 0 else if (len > avail) avail else len;
+  let out = arrayNew(n, 0.0);
+  let i = cellNew(0);
+  while (cellGet(i) < n)
+    invariant 0 <= cellGet(i) && cellGet(i) <= n && arrayLen(out) == n
+  {
+    let k = cellGet(i);
+    arraySet(out, k, arrayGet(arr, s + k));
+    cellSet(i, k + 1)
+  };
+  out
 }
 
 verified def sliceI64Arr(arr: MutArray Int64, start: Int, len: Int): MutArray Int64 = {
-    let cap = arrayLen(arr);
-    let s = if (start < 0) 0 else if (start > cap) cap else start;
-    let avail = cap - s;
-    let n = if (len < 0) 0 else if (len > avail) avail else len;
-    let out = arrayNew(n, intToI64(0));
-    let i = cellNew(0);
-    while (cellGet(i) < n)
-        invariant 0 <= cellGet(i) && cellGet(i) <= n && arrayLen(out) == n
-    {
-        let k = cellGet(i);
-        arraySet(out, k, arrayGet(arr, s + k));
-        cellSet(i, k + 1)
-    };
-    out
+  let cap = arrayLen(arr);
+  let s = if (start < 0) 0 else if (start > cap) cap else start;
+  let avail = cap - s;
+  let n = if (len < 0) 0 else if (len > avail) avail else len;
+  let out = arrayNew(n, intToI64(0));
+  let i = cellNew(0);
+  while (cellGet(i) < n)
+    invariant 0 <= cellGet(i) && cellGet(i) <= n && arrayLen(out) == n
+  {
+    let k = cellGet(i);
+    arraySet(out, k, arrayGet(arr, s + k));
+    cellSet(i, k + 1)
+  };
+  out
 }
 
 verified def sliceStrArr(arr: MutArray String, start: Int, len: Int): MutArray String = {
-    let cap = arrayLen(arr);
-    let s = if (start < 0) 0 else if (start > cap) cap else start;
-    let avail = cap - s;
-    let n = if (len < 0) 0 else if (len > avail) avail else len;
-    let out = arrayNew(n, "");
-    let i = cellNew(0);
-    while (cellGet(i) < n)
-        invariant 0 <= cellGet(i) && cellGet(i) <= n && arrayLen(out) == n
-    {
-        let k = cellGet(i);
-        arraySet(out, k, arrayGet(arr, s + k));
-        cellSet(i, k + 1)
-    };
-    out
+  let cap = arrayLen(arr);
+  let s = if (start < 0) 0 else if (start > cap) cap else start;
+  let avail = cap - s;
+  let n = if (len < 0) 0 else if (len > avail) avail else len;
+  let out = arrayNew(n, "");
+  let i = cellNew(0);
+  while (cellGet(i) < n)
+    invariant 0 <= cellGet(i) && cellGet(i) <= n && arrayLen(out) == n
+  {
+    let k = cellGet(i);
+    arraySet(out, k, arrayGet(arr, s + k));
+    cellSet(i, k + 1)
+  };
+  out
 }
 
 verified def sliceBoolArr(arr: MutArray Bool, start: Int, len: Int): MutArray Bool = {
-    let cap = arrayLen(arr);
-    let s = if (start < 0) 0 else if (start > cap) cap else start;
-    let avail = cap - s;
-    let n = if (len < 0) 0 else if (len > avail) avail else len;
-    let out = arrayNew(n, false);
-    let i = cellNew(0);
-    while (cellGet(i) < n)
-        invariant 0 <= cellGet(i) && cellGet(i) <= n && arrayLen(out) == n
-    {
-        let k = cellGet(i);
-        arraySet(out, k, arrayGet(arr, s + k));
-        cellSet(i, k + 1)
-    };
-    out
+  let cap = arrayLen(arr);
+  let s = if (start < 0) 0 else if (start > cap) cap else start;
+  let avail = cap - s;
+  let n = if (len < 0) 0 else if (len > avail) avail else len;
+  let out = arrayNew(n, false);
+  let i = cellNew(0);
+  while (cellGet(i) < n)
+    invariant 0 <= cellGet(i) && cellGet(i) <= n && arrayLen(out) == n
+  {
+    let k = cellGet(i);
+    arraySet(out, k, arrayGet(arr, s + k));
+    cellSet(i, k + 1)
+  };
+  out
 }
 
 verified def sliceColumn(c: Column, start: Int, len: Int): Column = match c {
-    ColF64(nm, arr) -> ColF64(nm, sliceFloatArr(arr, start, len)),
-    ColI64(nm, arr) -> ColI64(nm, sliceI64Arr(arr, start, len)),
-    ColStr(nm, arr) -> ColStr(nm, sliceStrArr(arr, start, len)),
-    ColFlag(nm, arr) -> ColFlag(nm, sliceBoolArr(arr, start, len)),
+  ColF64(nm, arr) -> ColF64(nm, sliceFloatArr(arr, start, len)),
+  ColI64(nm, arr) -> ColI64(nm, sliceI64Arr(arr, start, len)),
+  ColStr(nm, arr) -> ColStr(nm, sliceStrArr(arr, start, len)),
+  ColFlag(nm, arr) -> ColFlag(nm, sliceBoolArr(arr, start, len)),
 }
 
 verified def sliceColsRec(cols: List Column, start: Int, len: Int): List Column = match cols {
-    Nil -> Nil,
-    Cons(c, rest) -> Cons(sliceColumn(c, start, len), sliceColsRec(rest, start, len)),
+  Nil -> Nil,
+  Cons(c, rest) -> Cons(sliceColumn(c, start, len), sliceColsRec(rest, start, len)),
 }
 
 pub verified def dfSliceRaw(df: DataFrame, offset: Int, len: Int): DataFrame = {
-    let rows = if (df.numRows < 0) 0 else df.numRows;
-    let s = if (offset < 0) 0 else if (offset > rows) rows else offset;
-    let avail = rows - s;
-    let n = if (len < 0) 0 else if (len > avail) avail else len;
-    MkDataFrame { numRows: n, cols: sliceColsRec(df.cols, s, n) }
+  let rows = if (df.numRows < 0) 0 else df.numRows;
+  let s = if (offset < 0) 0 else if (offset > rows) rows else offset;
+  let avail = rows - s;
+  let n = if (len < 0) 0 else if (len > avail) avail else len;
+  MkDataFrame { numRows: n, cols: sliceColsRec(df.cols, s, n) }
 }
 
 pub verified def dfSlice(df: DataFrame, offset: Int, len: Int): DataFrame
-    ensures r -> r.numRows >= 0
+  ensures r -> r.numRows >= 0
 = {
-    let rows = if (df.numRows < 0) 0 else df.numRows;
-    let s = if (offset < 0) 0 else if (offset > rows) rows else offset;
-    let avail = rows - s;
-    let n = if (len < 0) 0 else if (len > avail) avail else len;
-    MkDataFrame { numRows: n, cols: sliceColsRec(df.cols, s, n) }
+  let rows = if (df.numRows < 0) 0 else df.numRows;
+  let s = if (offset < 0) 0 else if (offset > rows) rows else offset;
+  let avail = rows - s;
+  let n = if (len < 0) 0 else if (len > avail) avail else len;
+  MkDataFrame { numRows: n, cols: sliceColsRec(df.cols, s, n) }
 }
 
 pub verified def dfHead(df: DataFrame, n: Int): DataFrame
-    ensures r -> r.numRows >= 0
+  ensures r -> r.numRows >= 0
 = {
-    let rows = if (df.numRows < 0) 0 else df.numRows;
-    let k = if (n < 0) 0 else if (n > rows) rows else n;
-    MkDataFrame { numRows: k, cols: sliceColsRec(df.cols, 0, k) }
+  let rows = if (df.numRows < 0) 0 else df.numRows;
+  let k = if (n < 0) 0 else if (n > rows) rows else n;
+  MkDataFrame { numRows: k, cols: sliceColsRec(df.cols, 0, k) }
 }
 
 verified def colI64ToSeries(arr: MutArray Int64, rawLen: Int): Series = {
-    let cap = arrayLen(arr);
-    let n = if (rawLen < 0) 0 else rawLen;
-    let copyN = if (n < cap) n else cap;
-    let out = arrayNew(copyN, 0.0);
-    let i = cellNew(0);
-    while (cellGet(i) < copyN)
-        invariant 0 <= cellGet(i) && cellGet(i) <= copyN && arrayLen(out) == copyN
-        decreases copyN - cellGet(i)
-    {
-        let idx = cellGet(i);
-        arraySet(out, idx, intToFloat(i64ToInt(arrayGet(arr, idx))));
-        cellSet(i, idx + 1)
-    };
-    MkSeries { len: rawLen, values: out }
+  let cap = arrayLen(arr);
+  let n = if (rawLen < 0) 0 else rawLen;
+  let copyN = if (n < cap) n else cap;
+  let out = arrayNew(copyN, 0.0);
+  let i = cellNew(0);
+  while (cellGet(i) < copyN)
+    invariant 0 <= cellGet(i) && cellGet(i) <= copyN && arrayLen(out) == copyN
+    decreases copyN - cellGet(i)
+  {
+    let idx = cellGet(i);
+    arraySet(out, idx, intToFloat(i64ToInt(arrayGet(arr, idx))));
+    cellSet(i, idx + 1)
+  };
+  MkSeries { len: rawLen, values: out }
 }
 
 pub verified def dfSeries(df: DataFrame, name: String): Result Series String = match findCol(df.cols, name) {
-    Some(ColF64(_, arr)) -> Ok(MkSeries { len: df.numRows, values: arr }),
-    Some(ColI64(_, arr)) -> Ok(colI64ToSeries(arr, df.numRows)),
-    Some(_) -> Err("column '" + name + "' is not numeric"),
-    None -> Err("column not found: " + name),
+  Some(ColF64(_, arr)) -> Ok(MkSeries { len: df.numRows, values: arr }),
+  Some(ColI64(_, arr)) -> Ok(colI64ToSeries(arr, df.numRows)),
+  Some(_) -> Err("column '" + name + "' is not numeric"),
+  None -> Err("column not found: " + name),
 }
 
 pub verified def dfColInt64(df: DataFrame, name: String): Result (MutArray Int64) String = match findCol(df.cols, name) {
-    Some(ColI64(_, arr)) -> Ok(arr),
-    Some(_) -> Err("column '" + name + "' is not Int64"),
-    None -> Err("column not found: " + name),
+  Some(ColI64(_, arr)) -> Ok(arr),
+  Some(_) -> Err("column '" + name + "' is not Int64"),
+  None -> Err("column not found: " + name),
 }
 
 pub verified def dfColStr(df: DataFrame, name: String): Result (MutArray String) String = match findCol(df.cols, name) {
-    Some(ColStr(_, arr)) -> Ok(arr),
-    Some(_) -> Err("column '" + name + "' is not String"),
-    None -> Err("column not found: " + name),
+  Some(ColStr(_, arr)) -> Ok(arr),
+  Some(_) -> Err("column '" + name + "' is not String"),
+  None -> Err("column not found: " + name),
 }
 
 pub verified def dfColBool(df: DataFrame, name: String): Result (MutArray Bool) String = match findCol(df.cols, name) {
-    Some(ColFlag(_, arr)) -> Ok(arr),
-    Some(_) -> Err("column '" + name + "' is not Bool"),
-    None -> Err("column not found: " + name),
+  Some(ColFlag(_, arr)) -> Ok(arr),
+  Some(_) -> Err("column '" + name + "' is not Bool"),
+  None -> Err("column not found: " + name),
 }
 
 verified def cellF64ToStrArr(arr: MutArray Float, row: Int): String =
-    if (row >= 0 && row < arrayLen(arr)) {
-        let v = arrayGet(arr, row);
-        if (isNan(v)) "null" else floatToStr(v)
-    } else "null"
+  if (row >= 0 && row < arrayLen(arr)) {
+    let v = arrayGet(arr, row);
+    if (isNan(v)) "null" else floatToStr(v)
+  } else "null"
 
 verified def cellI64ToStrArr(arr: MutArray Int64, row: Int): String =
-    if (row >= 0 && row < arrayLen(arr)) i64ToStr(arrayGet(arr, row)) else "null"
+  if (row >= 0 && row < arrayLen(arr)) i64ToStr(arrayGet(arr, row)) else "null"
 
 verified def cellStrToStrArr(arr: MutArray String, row: Int): String =
-    if (row >= 0 && row < arrayLen(arr)) arrayGet(arr, row) else ""
+  if (row >= 0 && row < arrayLen(arr)) arrayGet(arr, row) else ""
 
 verified def cellBoolToStrArr(arr: MutArray Bool, row: Int): String =
-    if (row >= 0 && row < arrayLen(arr)) boolToStr(arrayGet(arr, row)) else "false"
+  if (row >= 0 && row < arrayLen(arr)) boolToStr(arrayGet(arr, row)) else "false"
 
 verified def cellToStr(c: Column, row: Int): String
-    requires row >= 0
+  requires row >= 0
 = match c {
-    ColF64(_, arr) -> cellF64ToStrArr(arr, row),
-    ColI64(_, arr) -> cellI64ToStrArr(arr, row),
-    ColStr(_, arr) -> cellStrToStrArr(arr, row),
-    ColFlag(_, arr) -> cellBoolToStrArr(arr, row),
+  ColF64(_, arr) -> cellF64ToStrArr(arr, row),
+  ColI64(_, arr) -> cellI64ToStrArr(arr, row),
+  ColStr(_, arr) -> cellStrToStrArr(arr, row),
+  ColFlag(_, arr) -> cellBoolToStrArr(arr, row),
 }
 
 verified def pushRowCells(out: std.buf.StringBuf, cols: List Column, row: Int, first: Bool): Void
-    requires row >= 0
+  requires row >= 0
 = match cols {
-    Nil -> (),
-    Cons(c, rest) -> {
-        if (!first) bufPushStr(out, " | ") else ();
-        bufPushStr(out, cellToStr(c, row));
-        pushRowCells(out, rest, row, false)
-    },
+  Nil -> (),
+  Cons(c, rest) -> {
+    if (!first) bufPushStr(out, " | ") else ();
+    bufPushStr(out, cellToStr(c, row));
+    pushRowCells(out, rest, row, false)
+  },
 }
 
 verified def pushHeaderNames(out: std.buf.StringBuf, cols: List Column, first: Bool): Void = match cols {
-    Nil -> (),
-    Cons(c, rest) -> {
-        if (!first) bufPushStr(out, " | ") else ();
-        bufPushStr(out, colName(c) + ":" + colTypeName(c));
-        pushHeaderNames(out, rest, false)
-    },
+  Nil -> (),
+  Cons(c, rest) -> {
+    if (!first) bufPushStr(out, " | ") else ();
+    bufPushStr(out, colName(c) + ":" + colTypeName(c));
+    pushHeaderNames(out, rest, false)
+  },
 }
 
 pub verified def dfFormat(df: DataFrame, maxRows: Int): String = {
-    let out = bufNew();
-    bufPushStr(out, "shape: (" + intToStr(df.numRows) + ", " + intToStr(colsCountLoop(df.cols)) + ")\n");
-    pushHeaderNames(out, df.cols, true);
+  let out = bufNew();
+  bufPushStr(out, "shape: (" + intToStr(df.numRows) + ", " + intToStr(colsCountLoop(df.cols)) + ")\n");
+  pushHeaderNames(out, df.cols, true);
+  bufPushStr(out, "\n");
+  let rows = if (df.numRows < 0) 0 else df.numRows;
+  let lim = if (maxRows < 0) 0 else if (maxRows < rows) maxRows else rows;
+  let r = cellNew(0);
+  while (cellGet(r) < lim)
+    invariant 0 <= cellGet(r) && cellGet(r) <= lim
+  {
+    let idx = cellGet(r);
+    pushRowCells(out, df.cols, idx, true);
     bufPushStr(out, "\n");
-    let rows = if (df.numRows < 0) 0 else df.numRows;
-    let lim = if (maxRows < 0) 0 else if (maxRows < rows) maxRows else rows;
-    let r = cellNew(0);
-    while (cellGet(r) < lim)
-        invariant 0 <= cellGet(r) && cellGet(r) <= lim
-    {
-        let idx = cellGet(r);
-        pushRowCells(out, df.cols, idx, true);
-        bufPushStr(out, "\n");
-        cellSet(r, idx + 1)
-    };
-    bufToString(out)
+    cellSet(r, idx + 1)
+  };
+  bufToString(out)
 }

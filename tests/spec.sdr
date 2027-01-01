@@ -9,271 +9,271 @@ use duckdb.duckdb.{openMemory, closeDb, connect, disconnect, exec, writeParquet}
 use duckdb.dsl.{col, litFloat, mul, gt, sum, countAll}
 use tabular.expr.{alias, mean}
 use tabular.series.{
-    nanVal, isNan, seriesNew, seriesFromArray, seriesLen, seriesSet, seriesGet,
-    seriesValidCount, seriesSum, seriesMean, seriesStd, seriesMin, seriesMax,
-    seriesQuantile, seriesMedian, seriesRank, seriesDemean, seriesZscore,
-    seriesCorr, seriesRankCorr, seriesShift, seriesDiff, seriesPctChange,
-    seriesRollingSum, seriesRollingMean, seriesRollingStd, seriesEma
+  nanVal, isNan, seriesNew, seriesFromArray, seriesLen, seriesSet, seriesGet,
+  seriesValidCount, seriesSum, seriesMean, seriesStd, seriesMin, seriesMax,
+  seriesQuantile, seriesMedian, seriesRank, seriesDemean, seriesZscore,
+  seriesCorr, seriesRankCorr, seriesShift, seriesDiff, seriesPctChange,
+  seriesRollingSum, seriesRollingMean, seriesRollingStd, seriesEma
 }
 use tabular.frame.{
-    Column, ColF64, ColI64, ColStr, MkDataFrame,
-    dfHeight, dfWidth, dfDrop, dfWithColumn, dfSlice, dfHead, dfSeries, dfColStr, dfFormat
+  Column, ColF64, ColI64, ColStr, MkDataFrame,
+  dfHeight, dfWidth, dfDrop, dfWithColumn, dfSlice, dfHead, dfSeries, dfColStr, dfFormat
 }
 use tabular.lazy.{scanParquet, collect, sinkParquet}
 use tabular.tabular.{
-    (|>),
-    selectCols, withColumns, filter, dropNulls, groupByAgg,
-    sortAsc, sortDesc, limit, head, readParquet, readCsv,
-    PanelMatrix, seriesToNd, seriesFromNd, dfColToNd, dfColsToMatrix, dfPivotToPanel
+  (|>),
+  selectCols, withColumns, filter, dropNulls, groupByAgg,
+  sortAsc, sortDesc, limit, head, readParquet, readCsv,
+  PanelMatrix, seriesToNd, seriesFromNd, dfColToNd, dfColsToMatrix, dfPivotToPanel
 }
 use num.{dim, get1, get2, isNan64, nanMean}
 
 def assertTrue(label: String, ok: Bool): Result Void String =
-    if (ok) Ok(()) else Err("ASSERT FAILED: " + label)
+  if (ok) Ok(()) else Err("ASSERT FAILED: " + label)
 
 def approxEq(a: Float, b: Float, eps: Float): Bool = {
-    let d = a - b;
-    (if (d < 0.0) 0.0 - d else d) <= eps
+  let d = a - b;
+  (if (d < 0.0) 0.0 - d else d) <= eps
 }
 
 def testSeriesStats(): Result Void String = {
-    let s = seriesNew(5, nanVal());
-    seriesSet(s, 0, 10.0);
-    seriesSet(s, 1, 20.0);
-    seriesSet(s, 2, nanVal());
-    seriesSet(s, 3, 20.0);
-    seriesSet(s, 4, 30.0);
+  let s = seriesNew(5, nanVal());
+  seriesSet(s, 0, 10.0);
+  seriesSet(s, 1, 20.0);
+  seriesSet(s, 2, nanVal());
+  seriesSet(s, 3, 20.0);
+  seriesSet(s, 4, 30.0);
 
-    assertTrue("seriesMean ignores NaN", approxEq(seriesMean(s), 20.0, 1.0e-9))?;
-    assertTrue("seriesMedian == 20.0", approxEq(seriesMedian(s), 20.0, 1.0e-9))?;
-    assertTrue("seriesStd(ddof=1)", approxEq(seriesStd(s, true), 8.16496580927726, 1.0e-6))?;
+  assertTrue("seriesMean ignores NaN", approxEq(seriesMean(s), 20.0, 1.0e-9))?;
+  assertTrue("seriesMedian == 20.0", approxEq(seriesMedian(s), 20.0, 1.0e-9))?;
+  assertTrue("seriesStd(ddof=1)", approxEq(seriesStd(s, true), 8.16496580927726, 1.0e-6))?;
 
-    let r = seriesRank(s);
-    assertTrue("rank[0] == 0.25", approxEq(seriesGet(r, 0), 0.25, 1.0e-9))?;
-    assertTrue("rank[1] == 0.625 (tie avg)", approxEq(seriesGet(r, 1), 0.625, 1.0e-9))?;
-    assertTrue("rank[2] stays NaN", isNan(seriesGet(r, 2)))?;
-    assertTrue("rank[4] == 1.0", approxEq(seriesGet(r, 4), 1.0, 1.0e-9))?;
+  let r = seriesRank(s);
+  assertTrue("rank[0] == 0.25", approxEq(seriesGet(r, 0), 0.25, 1.0e-9))?;
+  assertTrue("rank[1] == 0.625 (tie avg)", approxEq(seriesGet(r, 1), 0.625, 1.0e-9))?;
+  assertTrue("rank[2] stays NaN", isNan(seriesGet(r, 2)))?;
+  assertTrue("rank[4] == 1.0", approxEq(seriesGet(r, 4), 1.0, 1.0e-9))?;
 
-    let z = seriesZscore(s);
-    assertTrue("zscore mean == 0", approxEq(seriesMean(z), 0.0, 1.0e-9))?;
+  let z = seriesZscore(s);
+  assertTrue("zscore mean == 0", approxEq(seriesMean(z), 0.0, 1.0e-9))?;
 
-    let a = seriesNew(4, 0.0);
-    let b = seriesNew(4, 0.0);
-    seriesSet(a, 0, 1.0); seriesSet(a, 1, 2.0); seriesSet(a, 2, 3.0); seriesSet(a, 3, 4.0);
-    seriesSet(b, 0, 1.0); seriesSet(b, 1, 4.0); seriesSet(b, 2, 9.0); seriesSet(b, 3, 16.0);
-    assertTrue("Spearman rank corr == 1.0", approxEq(seriesRankCorr(a, b), 1.0, 1.0e-9))?;
-    assertTrue("Pearson corr > 0.98", seriesCorr(a, b) > 0.98)?;
+  let a = seriesNew(4, 0.0);
+  let b = seriesNew(4, 0.0);
+  seriesSet(a, 0, 1.0); seriesSet(a, 1, 2.0); seriesSet(a, 2, 3.0); seriesSet(a, 3, 4.0);
+  seriesSet(b, 0, 1.0); seriesSet(b, 1, 4.0); seriesSet(b, 2, 9.0); seriesSet(b, 3, 16.0);
+  assertTrue("Spearman rank corr == 1.0", approxEq(seriesRankCorr(a, b), 1.0, 1.0e-9))?;
+  assertTrue("Pearson corr > 0.98", seriesCorr(a, b) > 0.98)?;
 
-    let rm = seriesRollingMean(a, 2, 2);
-    assertTrue("rollingMean[0] is NaN", isNan(seriesGet(rm, 0)))?;
-    assertTrue("rollingMean[3] == 3.5", approxEq(seriesGet(rm, 3), 3.5, 1.0e-9))?;
+  let rm = seriesRollingMean(a, 2, 2);
+  assertTrue("rollingMean[0] is NaN", isNan(seriesGet(rm, 0)))?;
+  assertTrue("rollingMean[3] == 3.5", approxEq(seriesGet(rm, 3), 3.5, 1.0e-9))?;
 
-    let em = seriesEma(a, 3.0);
-    assertTrue("ema[0] == 1.0", approxEq(seriesGet(em, 0), 1.0, 1.0e-9))?;
-    assertTrue("ema[1] == 1.5", approxEq(seriesGet(em, 1), 1.5, 1.0e-9))?;
+  let em = seriesEma(a, 3.0);
+  assertTrue("ema[0] == 1.0", approxEq(seriesGet(em, 0), 1.0, 1.0e-9))?;
+  assertTrue("ema[1] == 1.5", approxEq(seriesGet(em, 1), 1.5, 1.0e-9))?;
 
-    // Boundary & contract regression tests
-    let empty = seriesNew(0, 0.0);
-    assertTrue("empty seriesLen == 0", seriesLen(empty) == 0)?;
-    assertTrue("empty seriesValidCount == 0", seriesValidCount(empty) == 0)?;
-    assertTrue("empty seriesSum is NaN", isNan(seriesSum(empty)))?;
-    assertTrue("empty seriesQuantile is NaN", isNan(seriesQuantile(empty, 0.5)))?;
-    assertTrue("empty seriesRank len == 0", seriesLen(seriesRank(empty)) == 0)?;
+  // Boundary & contract regression tests
+  let empty = seriesNew(0, 0.0);
+  assertTrue("empty seriesLen == 0", seriesLen(empty) == 0)?;
+  assertTrue("empty seriesValidCount == 0", seriesValidCount(empty) == 0)?;
+  assertTrue("empty seriesSum is NaN", isNan(seriesSum(empty)))?;
+  assertTrue("empty seriesQuantile is NaN", isNan(seriesQuantile(empty, 0.5)))?;
+  assertTrue("empty seriesRank len == 0", seriesLen(seriesRank(empty)) == 0)?;
 
-    let single = seriesNew(1, 42.0);
-    assertTrue("single seriesQuantile(0.0) == 42", approxEq(seriesQuantile(single, 0.0), 42.0, 1.0e-9))?;
-    assertTrue("single seriesMin == 42", approxEq(seriesMin(single), 42.0, 1.0e-9))?;
-    assertTrue("single seriesMax == 42", approxEq(seriesMax(single), 42.0, 1.0e-9))?;
+  let single = seriesNew(1, 42.0);
+  assertTrue("single seriesQuantile(0.0) == 42", approxEq(seriesQuantile(single, 0.0), 42.0, 1.0e-9))?;
+  assertTrue("single seriesMin == 42", approxEq(seriesMin(single), 42.0, 1.0e-9))?;
+  assertTrue("single seriesMax == 42", approxEq(seriesMax(single), 42.0, 1.0e-9))?;
 
-    let ties = seriesNew(4, 7.0);
-    let tr = seriesRank(ties);
-    assertTrue("all-tied rank[0] == 0.625", approxEq(seriesGet(tr, 0), 0.625, 1.0e-9))?;
-    assertTrue("all-tied rank[3] == 0.625", approxEq(seriesGet(tr, 3), 0.625, 1.0e-9))?;
-    assertTrue("quantile clamped q<0 == min", approxEq(seriesQuantile(a, -0.5), 1.0, 1.0e-9))?;
-    assertTrue("quantile clamped q>1 == max", approxEq(seriesQuantile(a, 1.5), 4.0, 1.0e-9))?;
-    assertTrue("rollingSum window<=0 yields all NaN", isNan(seriesGet(seriesRollingSum(a, 0, 1), 3)))?;
-    assertTrue("rollingStd(2,2)[1] > 0", seriesGet(seriesRollingStd(a, 2, 2), 1) > 0.0)?;
-    assertTrue("seriesShift(1)[0] is NaN", isNan(seriesGet(seriesShift(a, 1), 0)))?;
-    assertTrue("seriesDiff(1)[1] == 1.0", approxEq(seriesGet(seriesDiff(a, 1), 1), 1.0, 1.0e-9))?;
-    assertTrue("seriesPctChange(1)[1] == 1.0", approxEq(seriesGet(seriesPctChange(a, 1), 1), 1.0, 1.0e-9))?;
-    assertTrue("seriesDemean mean == 0", approxEq(seriesMean(seriesDemean(a)), 0.0, 1.0e-9))?;
+  let ties = seriesNew(4, 7.0);
+  let tr = seriesRank(ties);
+  assertTrue("all-tied rank[0] == 0.625", approxEq(seriesGet(tr, 0), 0.625, 1.0e-9))?;
+  assertTrue("all-tied rank[3] == 0.625", approxEq(seriesGet(tr, 3), 0.625, 1.0e-9))?;
+  assertTrue("quantile clamped q<0 == min", approxEq(seriesQuantile(a, -0.5), 1.0, 1.0e-9))?;
+  assertTrue("quantile clamped q>1 == max", approxEq(seriesQuantile(a, 1.5), 4.0, 1.0e-9))?;
+  assertTrue("rollingSum window<=0 yields all NaN", isNan(seriesGet(seriesRollingSum(a, 0, 1), 3)))?;
+  assertTrue("rollingStd(2,2)[1] > 0", seriesGet(seriesRollingStd(a, 2, 2), 1) > 0.0)?;
+  assertTrue("seriesShift(1)[0] is NaN", isNan(seriesGet(seriesShift(a, 1), 0)))?;
+  assertTrue("seriesDiff(1)[1] == 1.0", approxEq(seriesGet(seriesDiff(a, 1), 1), 1.0, 1.0e-9))?;
+  assertTrue("seriesPctChange(1)[1] == 1.0", approxEq(seriesGet(seriesPctChange(a, 1), 1), 1.0, 1.0e-9))?;
+  assertTrue("seriesDemean mean == 0", approxEq(seriesMean(seriesDemean(a)), 0.0, 1.0e-9))?;
 
-    // Astra P1 regression checks: 131,072-element dev-mode rank, mismatched declared/backing len, INT_MIN window
-    let big = seriesNew(131072, 1.0);
-    let bigRank = seriesRank(big);
-    assertTrue("seriesRank(131072) len == 131072", seriesLen(bigRank) == 131072)?;
-    assertTrue("seriesRank(131072)[0] approx 0.5", approxEq(seriesGet(bigRank, 0), 0.5000038146972656, 1.0e-9))?;
+  // Astra P1 regression checks: 131,072-element dev-mode rank, mismatched declared/backing len, INT_MIN window
+  let big = seriesNew(131072, 1.0);
+  let bigRank = seriesRank(big);
+  assertTrue("seriesRank(131072) len == 131072", seriesLen(bigRank) == 131072)?;
+  assertTrue("seriesRank(131072)[0] approx 0.5", approxEq(seriesGet(bigRank, 0), 0.5000038146972656, 1.0e-9))?;
 
-    let smallArr = arrayNew(1, 5.0);
-    let overLen = seriesFromArray(smallArr, 2);
-    assertTrue("seriesFromArray(cap=1, len=2) keeps len=2", seriesLen(overLen) == 2)?;
-    assertTrue("seriesSum(cap=1, len=2) clamps safely to 5.0", approxEq(seriesSum(overLen), 5.0, 1.0e-9))?;
+  let smallArr = arrayNew(1, 5.0);
+  let overLen = seriesFromArray(smallArr, 2);
+  assertTrue("seriesFromArray(cap=1, len=2) keeps len=2", seriesLen(overLen) == 2)?;
+  assertTrue("seriesSum(cap=1, len=2) clamps safely to 5.0", approxEq(seriesSum(overLen), 5.0, 1.0e-9))?;
 
-    let cap2Arr = arrayNew(2, 0.0);
-    let underLen = seriesFromArray(cap2Arr, 1);
-    seriesSet(underLen, 1, 9.5);
-    assertTrue("seriesGet/Set allow backing array index 1 when len=1, cap=2", approxEq(seriesGet(underLen, 1), 9.5, 1.0e-9))?;
+  let cap2Arr = arrayNew(2, 0.0);
+  let underLen = seriesFromArray(cap2Arr, 1);
+  seriesSet(underLen, 1, 9.5);
+  assertTrue("seriesGet/Set allow backing array index 1 when len=1, cap=2", approxEq(seriesGet(underLen, 1), 9.5, 1.0e-9))?;
 
-    let twoSevens = seriesNew(2, 7.0);
-    let rIntMin = seriesRollingSum(twoSevens, -9223372036854775807 - 1, 1);
-    assertTrue("seriesRollingSum INT_MIN[0] is NaN", isNan(seriesGet(rIntMin, 0)))?;
-    assertTrue("seriesRollingSum INT_MIN[1] is NaN", isNan(seriesGet(rIntMin, 1)))?;
+  let twoSevens = seriesNew(2, 7.0);
+  let rIntMin = seriesRollingSum(twoSevens, -9223372036854775807 - 1, 1);
+  assertTrue("seriesRollingSum INT_MIN[0] is NaN", isNan(seriesGet(rIntMin, 0)))?;
+  assertTrue("seriesRollingSum INT_MIN[1] is NaN", isNan(seriesGet(rIntMin, 1)))?;
 
-    let dfOver = MkDataFrame { numRows: 2, cols: [ColF64("x", arrayNew(1, 3.0)), ColI64("y", arrayNew(1, intToI64(4)))] };
-    let sx = dfSeries(dfOver, "x")?;
-    let sy = dfSeries(dfOver, "y")?;
-    assertTrue("dfSeries ColF64 preserves declared numRows=2", seriesLen(sx) == 2)?;
-    assertTrue("dfSeries ColI64 preserves declared numRows=2", seriesLen(sy) == 2)?;
+  let dfOver = MkDataFrame { numRows: 2, cols: [ColF64("x", arrayNew(1, 3.0)), ColI64("y", arrayNew(1, intToI64(4)))] };
+  let sx = dfSeries(dfOver, "x")?;
+  let sy = dfSeries(dfOver, "y")?;
+  assertTrue("dfSeries ColF64 preserves declared numRows=2", seriesLen(sx) == 2)?;
+  assertTrue("dfSeries ColI64 preserves declared numRows=2", seriesLen(sy) == 2)?;
 
-    let dfShort = MkDataFrame { numRows: 3, cols: [ColF64("f", arrayNew(1, 9.0)), ColI64("i", arrayNew(1, intToI64(9)))] };
-    let sf = dfSeries(dfShort, "f")?;
-    let si = dfSeries(dfShort, "i")?;
-    assertTrue("dfSeries short ColF64 len==3", seriesLen(sf) == 3)?;
-    assertTrue("dfSeries short ColF64 validCount==1", seriesValidCount(sf) == 1)?;
-    assertTrue("dfSeries short ColF64 mean==9.0", approxEq(seriesMean(sf), 9.0, 1.0e-9))?;
-    assertTrue("dfSeries short ColF64[2] is NaN", isNan(seriesGet(sf, 2)))?;
-    assertTrue("dfSeries short ColI64 len==3", seriesLen(si) == 3)?;
-    assertTrue("dfSeries short ColI64 validCount==1", seriesValidCount(si) == 1)?;
-    assertTrue("dfSeries short ColI64 mean==9.0", approxEq(seriesMean(si), 9.0, 1.0e-9))?;
-    assertTrue("dfSeries short ColI64[2] is NaN", isNan(seriesGet(si, 2)))?;
+  let dfShort = MkDataFrame { numRows: 3, cols: [ColF64("f", arrayNew(1, 9.0)), ColI64("i", arrayNew(1, intToI64(9)))] };
+  let sf = dfSeries(dfShort, "f")?;
+  let si = dfSeries(dfShort, "i")?;
+  assertTrue("dfSeries short ColF64 len==3", seriesLen(sf) == 3)?;
+  assertTrue("dfSeries short ColF64 validCount==1", seriesValidCount(sf) == 1)?;
+  assertTrue("dfSeries short ColF64 mean==9.0", approxEq(seriesMean(sf), 9.0, 1.0e-9))?;
+  assertTrue("dfSeries short ColF64[2] is NaN", isNan(seriesGet(sf, 2)))?;
+  assertTrue("dfSeries short ColI64 len==3", seriesLen(si) == 3)?;
+  assertTrue("dfSeries short ColI64 validCount==1", seriesValidCount(si) == 1)?;
+  assertTrue("dfSeries short ColI64 mean==9.0", approxEq(seriesMean(si), 9.0, 1.0e-9))?;
+  assertTrue("dfSeries short ColI64[2] is NaN", isNan(seriesGet(si, 2)))?;
 
-    printLn("  [PASS] tabular.series: NaN-aware stats, tie-avg rank, Spearman corr, rolling & EMA");
-    Ok(())
+  printLn("  [PASS] tabular.series: NaN-aware stats, tie-avg rank, Spearman corr, rolling & EMA");
+  Ok(())
 }
 
 def testUnifiedFrameConcept(): Result Void String = {
-    let db = openMemory()?;
-    let conn = connect(db)?;
-    exec(conn, "CREATE TABLE trades (sym VARCHAR, price DOUBLE, qty DOUBLE)")?;
-    exec(conn, "INSERT INTO trades VALUES ('BTC', 100.0, 5.0), ('BTC', 120.0, 10.0), ('ETH', 50.0, 20.0), ('SOL', 10.0, NULL)")?;
-    let inPq = "/tmp/sidra_tabular_trades_in.parquet";
-    let outPq = "/tmp/sidra_tabular_trades_out.parquet";
-    writeParquet(conn, "SELECT * FROM trades", inPq)?;
-    disconnect(conn);
-    closeDb(db);
+  let db = openMemory()?;
+  let conn = connect(db)?;
+  exec(conn, "CREATE TABLE trades (sym VARCHAR, price DOUBLE, qty DOUBLE)")?;
+  exec(conn, "INSERT INTO trades VALUES ('BTC', 100.0, 5.0), ('BTC', 120.0, 10.0), ('ETH', 50.0, 20.0), ('SOL', 10.0, NULL)")?;
+  let inPq = "/tmp/sidra_tabular_trades_in.parquet";
+  let outPq = "/tmp/sidra_tabular_trades_out.parquet";
+  writeParquet(conn, "SELECT * FROM trades", inPq)?;
+  disconnect(conn);
+  closeDb(db);
 
-    // 1. Unified prefix-free verbs on LazyFrame
-    let lf = scanParquet(inPq)
-        |> dropNulls(["qty"])
-        |> withColumns([alias(mul(col("price"), col("qty")), "notional")])
-        |> filter(gt(col("notional"), litFloat(400.0)))
-        |> groupByAgg(["sym"], [
-            alias(sum(col("notional")), "total_notional"),
-            alias(mean(col("price")), "avg_price"),
-            alias(countAll(), "n_trades")
-        ])
-        |> sortDesc("total_notional")
-        |> limit(10);
+  // 1. Unified prefix-free verbs on LazyFrame
+  let lf = scanParquet(inPq)
+    |> dropNulls(["qty"])
+    |> withColumns([alias(mul(col("price"), col("qty")), "notional")])
+    |> filter(gt(col("notional"), litFloat(400.0)))
+    |> groupByAgg(["sym"], [
+      alias(sum(col("notional")), "total_notional"),
+      alias(mean(col("price")), "avg_price"),
+      alias(countAll(), "n_trades")
+    ])
+    |> sortDesc("total_notional")
+    |> limit(10);
 
-    let df = collect(lf)?;
-    assertTrue("df shape (2, 4)", dfHeight(df) == 2 && dfWidth(df) == 4)?;
+  let df = collect(lf)?;
+  assertTrue("df shape (2, 4)", dfHeight(df) == 2 && dfWidth(df) == 4)?;
 
-    let syms = dfColStr(df, "sym")?;
-    let totals = dfSeries(df, "total_notional")?;
-    let avgs = dfSeries(df, "avg_price")?;
-    assertTrue("top sym == BTC", arrayGet(syms, 0) == "BTC")?;
-    assertTrue("BTC total_notional == 1700", approxEq(seriesGet(totals, 0), 1700.0, 1.0e-6))?;
-    assertTrue("BTC avg_price == 110", approxEq(seriesGet(avgs, 0), 110.0, 1.0e-6))?;
-    assertTrue("second sym == ETH", arrayGet(syms, 1) == "ETH")?;
+  let syms = dfColStr(df, "sym")?;
+  let totals = dfSeries(df, "total_notional")?;
+  let avgs = dfSeries(df, "avg_price")?;
+  assertTrue("top sym == BTC", arrayGet(syms, 0) == "BTC")?;
+  assertTrue("BTC total_notional == 1700", approxEq(seriesGet(totals, 0), 1700.0, 1.0e-6))?;
+  assertTrue("BTC avg_price == 110", approxEq(seriesGet(avgs, 0), 110.0, 1.0e-6))?;
+  assertTrue("second sym == ETH", arrayGet(syms, 1) == "ETH")?;
 
-    // 2. Exact same prefix-free verbs (`sortAsc`, `selectCols`, `head`, `filter`) on eager DataFrame!
-    let topEth = df
-        |> sortAsc("total_notional")
-        |> selectCols(["sym", "total_notional"])
-        |> head(1);
-    assertTrue("DataFrame via Frame concept shape (1, 2)", dfHeight(topEth) == 1 && dfWidth(topEth) == 2)?;
-    let ethSyms = dfColStr(topEth, "sym")?;
-    assertTrue("DataFrame sortAsc + head(1) == ETH", arrayGet(ethSyms, 0) == "ETH")?;
+  // 2. Exact same prefix-free verbs (`sortAsc`, `selectCols`, `head`, `filter`) on eager DataFrame!
+  let topEth = df
+    |> sortAsc("total_notional")
+    |> selectCols(["sym", "total_notional"])
+    |> head(1);
+  assertTrue("DataFrame via Frame concept shape (1, 2)", dfHeight(topEth) == 1 && dfWidth(topEth) == 2)?;
+  let ethSyms = dfColStr(topEth, "sym")?;
+  assertTrue("DataFrame sortAsc + head(1) == ETH", arrayGet(ethSyms, 0) == "ETH")?;
 
-    let filteredDf = df |> filter(gt(col("total_notional"), litFloat(1200.0)));
-    assertTrue("DataFrame filter rows == 1", dfHeight(filteredDf) == 1)?;
+  let filteredDf = df |> filter(gt(col("total_notional"), litFloat(1200.0)));
+  assertTrue("DataFrame filter rows == 1", dfHeight(filteredDf) == 1)?;
 
-    let dropped = dfDrop(topEth, ["total_notional"]);
-    assertTrue("dfDrop width == 1", dfWidth(dropped) == 1)?;
-    assertTrue("dfFormat non-empty", strLen(dfFormat(topEth, 5)) > 20)?;
-    assertTrue("dfSlice negative offset clamps to 0", dfHeight(dfSlice(df, -5, 1)) == 1)?;
-    assertTrue("dfSlice negative len yields 0 rows", dfHeight(dfSlice(df, 0, -3)) == 0)?;
-    assertTrue("dfSlice past end yields 0 rows", dfHeight(dfSlice(df, 100, 5)) == 0)?;
-    assertTrue("dfHead(0) yields 0 rows", dfHeight(dfHead(df, 0)) == 0)?;
-    assertTrue("dfFormat(0) still has header", strLen(dfFormat(df, 0)) > 10)?;
+  let dropped = dfDrop(topEth, ["total_notional"]);
+  assertTrue("dfDrop width == 1", dfWidth(dropped) == 1)?;
+  assertTrue("dfFormat non-empty", strLen(dfFormat(topEth, 5)) > 20)?;
+  assertTrue("dfSlice negative offset clamps to 0", dfHeight(dfSlice(df, -5, 1)) == 1)?;
+  assertTrue("dfSlice negative len yields 0 rows", dfHeight(dfSlice(df, 0, -3)) == 0)?;
+  assertTrue("dfSlice past end yields 0 rows", dfHeight(dfSlice(df, 100, 5)) == 0)?;
+  assertTrue("dfHead(0) yields 0 rows", dfHeight(dfHead(df, 0)) == 0)?;
+  assertTrue("dfFormat(0) still has header", strLen(dfFormat(df, 0)) > 10)?;
 
-    // 3. Streaming sinkParquet + readParquet round-trip
-    sinkParquet(lf, outPq)?;
-    let reloaded = readParquet(outPq)?;
-    assertTrue("reloaded parquet shape (2, 4)", dfHeight(reloaded) == 2 && dfWidth(reloaded) == 4)?;
+  // 3. Streaming sinkParquet + readParquet round-trip
+  sinkParquet(lf, outPq)?;
+  let reloaded = readParquet(outPq)?;
+  assertTrue("reloaded parquet shape (2, 4)", dfHeight(reloaded) == 2 && dfWidth(reloaded) == 4)?;
 
-    let _ = removeFile(inPq);
-    let _ = removeFile(outPq);
-    printLn("  [PASS] concept Frame: unified prefix-free API works identically on LazyFrame & DataFrame");
-    Ok(())
+  let _ = removeFile(inPq);
+  let _ = removeFile(outPq);
+  printLn("  [PASS] concept Frame: unified prefix-free API works identically on LazyFrame & DataFrame");
+  Ok(())
 }
 
 def testNumInterop(): Result Void String = {
-    // 1. Series <-> NdArray roundtrip
-    let s = seriesNew(3, 0.0);
-    seriesSet(s, 0, 1.5);
-    seriesSet(s, 1, nanVal());
-    seriesSet(s, 2, 4.5);
-    let nd = seriesToNd(s)?;
-    assertTrue("seriesToNd nanMean == 3.0", approxEq(nanMean(nd), 3.0, 1.0e-12))?;
-    let sBack = seriesFromNd(nd)?;
-    assertTrue("seriesFromNd len == 3", seriesLen(sBack) == 3)?;
-    assertTrue("seriesFromNd[2] == 4.5", approxEq(seriesGet(sBack, 2), 4.5, 1.0e-12))?;
+  // 1. Series <-> NdArray roundtrip
+  let s = seriesNew(3, 0.0);
+  seriesSet(s, 0, 1.5);
+  seriesSet(s, 1, nanVal());
+  seriesSet(s, 2, 4.5);
+  let nd = seriesToNd(s)?;
+  assertTrue("seriesToNd nanMean == 3.0", approxEq(nanMean(nd), 3.0, 1.0e-12))?;
+  let sBack = seriesFromNd(nd)?;
+  assertTrue("seriesFromNd len == 3", seriesLen(sBack) == 3)?;
+  assertTrue("seriesFromNd[2] == 4.5", approxEq(seriesGet(sBack, 2), 4.5, 1.0e-12))?;
 
-    // 2. DataFrame -> dfColToNd, dfColsToMatrix, dfPivotToPanel
-    let csvPath = "/tmp/sidra_tabular_num_interop.csv";
-    let csvContent = "dt,sym,close,vol\n2026-01-01,BTC,100.0,10\n2026-01-01,ETH,10.0,20\n2026-01-02,BTC,110.0,15\n";
-    let _ = writeFile(csvPath, csvContent)?;
-    let df = readCsv(csvPath)?;
-    let _ = removeFile(csvPath);
+  // 2. DataFrame -> dfColToNd, dfColsToMatrix, dfPivotToPanel
+  let csvPath = "/tmp/sidra_tabular_num_interop.csv";
+  let csvContent = "dt,sym,close,vol\n2026-01-01,BTC,100.0,10\n2026-01-01,ETH,10.0,20\n2026-01-02,BTC,110.0,15\n";
+  let _ = writeFile(csvPath, csvContent)?;
+  let df = readCsv(csvPath)?;
+  let _ = removeFile(csvPath);
 
-    let closeNd = dfColToNd(df, "close")?;
-    assertTrue("dfColToNd close[0] == 100.0", match get1(closeNd, 0) { Ok(v) -> approxEq(v, 100.0, 1.0e-12), Err(_) -> false })?;
-    let mat = dfColsToMatrix(df, ["close", "vol"])?;
-    assertTrue("dfColsToMatrix shape (3, 2)",
-        match dim(mat, 0) { Ok(r) -> r == 3, Err(_) -> false } &&
-        match dim(mat, 1) { Ok(c) -> c == 2, Err(_) -> false }
-    )?;
-    assertTrue("dfColsToMatrix[1,1] == 20.0", match get2(mat, 1, 1) { Ok(v) -> approxEq(v, 20.0, 1.0e-12), Err(_) -> false })?;
+  let closeNd = dfColToNd(df, "close")?;
+  assertTrue("dfColToNd close[0] == 100.0", match get1(closeNd, 0) { Ok(v) -> approxEq(v, 100.0, 1.0e-12), Err(_) -> false })?;
+  let mat = dfColsToMatrix(df, ["close", "vol"])?;
+  assertTrue("dfColsToMatrix shape (3, 2)",
+    match dim(mat, 0) { Ok(r) -> r == 3, Err(_) -> false } &&
+    match dim(mat, 1) { Ok(c) -> c == 2, Err(_) -> false }
+  )?;
+  assertTrue("dfColsToMatrix[1,1] == 20.0", match get2(mat, 1, 1) { Ok(v) -> approxEq(v, 20.0, 1.0e-12), Err(_) -> false })?;
 
-    let pnl = dfPivotToPanel(df, "dt", "sym", "close")?;
-    assertTrue("pivot times == 2", immArrayLen(pnl.times) == 2)?;
-    assertTrue("pivot entities == 2", immArrayLen(pnl.entities) == 2)?;
-    assertTrue("pivot[0,1] (ETH, day0) == 10.0", match get2(pnl.values, 0, 1) { Ok(v) -> approxEq(v, 10.0, 1.0e-12), Err(_) -> false })?;
-    assertTrue("pivot[1,0] (BTC, day1) == 110.0", match get2(pnl.values, 1, 0) { Ok(v) -> approxEq(v, 110.0, 1.0e-12), Err(_) -> false })?;
-    assertTrue("pivot[1,1] (ETH, day1) is NaN", match get2(pnl.values, 1, 1) { Ok(v) -> isNan64(v), Err(_) -> false })?;
+  let pnl = dfPivotToPanel(df, "dt", "sym", "close")?;
+  assertTrue("pivot times == 2", immArrayLen(pnl.times) == 2)?;
+  assertTrue("pivot entities == 2", immArrayLen(pnl.entities) == 2)?;
+  assertTrue("pivot[0,1] (ETH, day0) == 10.0", match get2(pnl.values, 0, 1) { Ok(v) -> approxEq(v, 10.0, 1.0e-12), Err(_) -> false })?;
+  assertTrue("pivot[1,0] (BTC, day1) == 110.0", match get2(pnl.values, 1, 0) { Ok(v) -> approxEq(v, 110.0, 1.0e-12), Err(_) -> false })?;
+  assertTrue("pivot[1,1] (ETH, day1) is NaN", match get2(pnl.values, 1, 1) { Ok(v) -> isNan64(v), Err(_) -> false })?;
 
-    // String column rejected cleanly
-    assertTrue("dfColToNd rejects String col", match dfColToNd(df, "sym") { Err(_) -> true, Ok(_) -> false })?;
+  // String column rejected cleanly
+  assertTrue("dfColToNd rejects String col", match dfColToNd(df, "sym") { Err(_) -> true, Ok(_) -> false })?;
 
-    // Astra PR #3 regressions: short time key, short entity key, and short value column all rejected cleanly
-    let shortStr = arrayNew(1, "2026-01-01");
-    let shortF64 = arrayNew(1, 99.0);
-    let dfShortTime = dfWithColumn(df, ColStr("dt", shortStr));
-    let dfShortEnt = dfWithColumn(df, ColStr("sym", shortStr));
-    let dfShortVal = dfWithColumn(df, ColF64("close", shortF64));
-    assertTrue("dfPivotToPanel rejects short time col", match dfPivotToPanel(dfShortTime, "dt", "sym", "close") { Err(_) -> true, Ok(_) -> false })?;
-    assertTrue("dfPivotToPanel rejects short entity col", match dfPivotToPanel(dfShortEnt, "dt", "sym", "close") { Err(_) -> true, Ok(_) -> false })?;
-    assertTrue("dfColToNd rejects short value col", match dfColToNd(dfShortVal, "close") { Err(_) -> true, Ok(_) -> false })?;
-    assertTrue("dfColsToMatrix rejects short value col", match dfColsToMatrix(dfShortVal, ["close", "vol"]) { Err(_) -> true, Ok(_) -> false })?;
-    assertTrue("dfPivotToPanel rejects short value col", match dfPivotToPanel(dfShortVal, "dt", "sym", "close") { Err(_) -> true, Ok(_) -> false })?;
+  // Astra PR #3 regressions: short time key, short entity key, and short value column all rejected cleanly
+  let shortStr = arrayNew(1, "2026-01-01");
+  let shortF64 = arrayNew(1, 99.0);
+  let dfShortTime = dfWithColumn(df, ColStr("dt", shortStr));
+  let dfShortEnt = dfWithColumn(df, ColStr("sym", shortStr));
+  let dfShortVal = dfWithColumn(df, ColF64("close", shortF64));
+  assertTrue("dfPivotToPanel rejects short time col", match dfPivotToPanel(dfShortTime, "dt", "sym", "close") { Err(_) -> true, Ok(_) -> false })?;
+  assertTrue("dfPivotToPanel rejects short entity col", match dfPivotToPanel(dfShortEnt, "dt", "sym", "close") { Err(_) -> true, Ok(_) -> false })?;
+  assertTrue("dfColToNd rejects short value col", match dfColToNd(dfShortVal, "close") { Err(_) -> true, Ok(_) -> false })?;
+  assertTrue("dfColsToMatrix rejects short value col", match dfColsToMatrix(dfShortVal, ["close", "vol"]) { Err(_) -> true, Ok(_) -> false })?;
+  assertTrue("dfPivotToPanel rejects short value col", match dfPivotToPanel(dfShortVal, "dt", "sym", "close") { Err(_) -> true, Ok(_) -> false })?;
 
-    printLn("  [PASS] tabular.num: Series/DataFrame <-> num.NdArray & dfPivotToPanel");
-    Ok(())
+  printLn("  [PASS] tabular.num: Series/DataFrame <-> num.NdArray & dfPivotToPanel");
+  Ok(())
 }
 
 def main(): Void = {
-    printLn("Running tabular.sdr test suite...");
-    match testSeriesStats() {
+  printLn("Running tabular.sdr test suite...");
+  match testSeriesStats() {
+    Err(e) -> { eprintLn("FAIL: " + e); exit(1) },
+    Ok(_) ->
+      match testUnifiedFrameConcept() {
         Err(e) -> { eprintLn("FAIL: " + e); exit(1) },
         Ok(_) ->
-            match testUnifiedFrameConcept() {
-                Err(e) -> { eprintLn("FAIL: " + e); exit(1) },
-                Ok(_) ->
-                    match testNumInterop() {
-                        Err(e) -> { eprintLn("FAIL: " + e); exit(1) },
-                        Ok(_) -> printLn("tabular.sdr: all tests passed!"),
-                    },
-            },
-    }
+          match testNumInterop() {
+            Err(e) -> { eprintLn("FAIL: " + e); exit(1) },
+            Ok(_) -> printLn("tabular.sdr: all tests passed!"),
+          },
+      },
+  }
 }
