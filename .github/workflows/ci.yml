@@ -73,6 +73,7 @@ jobs:
           MACOSX_DEPLOYMENT_TARGET: "14.0"
         run: |
           sidra fetch
+          sidra fmt --check
           sidra check
           sidra verify --timeout 30000
           DUCK_SRC="$(ls -d "$HOME"/.sidra/cache/p/duckdb-*/src | head -n 1)"
