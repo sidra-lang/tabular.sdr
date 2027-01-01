@@ -47,10 +47,11 @@ pub def seriesToNd(s: Series): Result (NdArray Float) String = {
   let cap = arrayLen(s.values);
   let eff = if (n < 0) 0 else if (n > cap) cap else n;
   let m: MutNdArray Float = mapNumErr(mutUninit([eff]))?;
-  let i = cell 0;
-  while (@i < eff) {
-    ignoreNumWrite(mutSetFlat(m, intToI64(@i), arrayGet(s.values, @i)));
-    i <- @i + 1
+  for (i = 0) {
+    if (i < eff) {
+      ignoreNumWrite(mutSetFlat(m, intToI64(i), arrayGet(s.values, i)));
+      continue(i + 1)
+    } else ()
   };
   Ok(freeze(m))
 }
@@ -61,11 +62,12 @@ pub def seriesFromNd(a: NdArray Float): Result Series String = {
   else {
     let n = mapNumErr(lenChecked(a))?;
     let arr = arrayNew(n, nan64());
-    let i = cell 0;
-    while (@i < n) {
-      let v = mapNumErr(get1(a, @i))?;
-      arraySet(arr, @i, v);
-      i <- @i + 1
+    for (i = 0) {
+      if (i < n) {
+        let v = mapNumErr(get1(a, i))?;
+        arraySet(arr, i, v);
+        continue(i + 1)
+      } else ()
     };
     Ok(MkSeries { len: n, values: arr })
   }
@@ -84,10 +86,11 @@ pub def dfColToNd(df: DataFrame, name: String): Result (NdArray Float) String =
             Err("dfColToNd: column '" + name + "' length " + intToStr(arrayLen(arr)) + " < DataFrame height " + intToStr(n))
           } else {
             let m: MutNdArray Float = mapNumErr(mutUninit([n]))?;
-            let i = cell 0;
-            while (@i < n) {
-              ignoreNumWrite(mutSetFlat(m, intToI64(@i), arrayGet(arr, @i)));
-              i <- @i + 1
+            for (i = 0) {
+              if (i < n) {
+                ignoreNumWrite(mutSetFlat(m, intToI64(i), arrayGet(arr, i)));
+                continue(i + 1)
+              } else ()
             };
             Ok(freeze(m))
           },
@@ -96,10 +99,11 @@ pub def dfColToNd(df: DataFrame, name: String): Result (NdArray Float) String =
             Err("dfColToNd: column '" + name + "' length " + intToStr(arrayLen(arr)) + " < DataFrame height " + intToStr(n))
           } else {
             let m: MutNdArray Float = mapNumErr(mutUninit([n]))?;
-            let i = cell 0;
-            while (@i < n) {
-              ignoreNumWrite(mutSetFlat(m, intToI64(@i), i64ToFloat(arrayGet(arr, @i))));
-              i <- @i + 1
+            for (i = 0) {
+              if (i < n) {
+                ignoreNumWrite(mutSetFlat(m, intToI64(i), i64ToFloat(arrayGet(arr, i))));
+                continue(i + 1)
+              } else ()
             };
             Ok(freeze(m))
           },
@@ -108,11 +112,12 @@ pub def dfColToNd(df: DataFrame, name: String): Result (NdArray Float) String =
             Err("dfColToNd: column '" + name + "' length " + intToStr(arrayLen(arr)) + " < DataFrame height " + intToStr(n))
           } else {
             let m: MutNdArray Float = mapNumErr(mutUninit([n]))?;
-            let i = cell 0;
-            while (@i < n) {
-              let v = if (arrayGet(arr, @i)) 1.0 else 0.0;
-              ignoreNumWrite(mutSetFlat(m, intToI64(@i), v));
-              i <- @i + 1
+            for (i = 0) {
+              if (i < n) {
+                let v = if (arrayGet(arr, i)) 1.0 else 0.0;
+                ignoreNumWrite(mutSetFlat(m, intToI64(i), v));
+                continue(i + 1)
+              } else ()
             };
             Ok(freeze(m))
           },
@@ -126,32 +131,24 @@ pub def dfColsToMatrix(df: DataFrame, names: List String): Result (NdArray Float
   let nRows = dfHeight(df);
   let nCols = len(names);
   let m: MutNdArray Float = mapNumErr(mutFull([nRows, nCols], nan64()))?;
-  let cur = cell names;
-  let c = cell 0;
-  let err = cell None;
-  while (@c < nCols && match @err { None -> true, Some(_) -> false }) {
-    match @cur {
-      Cons(colName, rest) -> {
-        match dfColToNd(df, colName) {
-          Err(e) -> err <- Some(e),
-          Ok(colNd) -> {
-            let r = cell 0;
-            while (@r < nRows) {
-              let v = match get1(colNd, @r) { Ok(x) -> x, Err(_) -> nan64() };
-              ignoreNumWrite(mutSet2d(m, @r, @c, v));
-              r <- @r + 1
-            };
-            cur <- rest;
-            c <- @c + 1
-          },
-        }
+  for (cur = names, c = 0) {
+    if (c >= nCols) Ok(freeze(m))
+    else match cur {
+      Cons(colName, rest) -> match dfColToNd(df, colName) {
+        Err(e) -> Err(e),
+        Ok(colNd) -> {
+          for (r = 0) {
+            if (r < nRows) {
+              let v = match get1(colNd, r) { Ok(x) -> x, Err(_) -> nan64() };
+              ignoreNumWrite(mutSet2d(m, r, c, v));
+              continue(r + 1)
+            } else ()
+          };
+          continue(rest, c + 1)
+        },
       },
-      Nil -> c <- nCols,
+      Nil -> Ok(freeze(m)),
     }
-  };
-  match @err {
-    Some(e) -> Err(e),
-    None -> Ok(freeze(m)),
   }
 }
 
@@ -162,10 +159,11 @@ def colToKeyStrings(col: Column, nRows: Int, colName: String): Result (MutArray 
         Err("dfPivotToPanel: key column '" + colName + "' length " + intToStr(arrayLen(arr)) + " < DataFrame height " + intToStr(nRows))
       } else {
         let out = arrayNew(nRows, "");
-        let i = cell 0;
-        while (@i < nRows) {
-          arraySet(out, @i, arrayGet(arr, @i));
-          i <- @i + 1
+        for (i = 0) {
+          if (i < nRows) {
+            arraySet(out, i, arrayGet(arr, i));
+            continue(i + 1)
+          } else ()
         };
         Ok(out)
       },
@@ -174,10 +172,11 @@ def colToKeyStrings(col: Column, nRows: Int, colName: String): Result (MutArray 
         Err("dfPivotToPanel: key column '" + colName + "' length " + intToStr(arrayLen(arr)) + " < DataFrame height " + intToStr(nRows))
       } else {
         let out = arrayNew(nRows, "");
-        let i = cell 0;
-        while (@i < nRows) {
-          arraySet(out, @i, i64ToStr(arrayGet(arr, @i)));
-          i <- @i + 1
+        for (i = 0) {
+          if (i < nRows) {
+            arraySet(out, i, i64ToStr(arrayGet(arr, i)));
+            continue(i + 1)
+          } else ()
         };
         Ok(out)
       },
@@ -209,56 +208,60 @@ pub def dfPivotToPanel(
         let eMap: Map String Int = mapNew();
         let tVec = vecNew();
         let eVec = vecNew();
-        let i = cell 0;
-        while (@i < nRows) {
-          let tk = arrayGet(tKeys, @i);
-          match mapGet(tMap, tk) {
-            Some(_) -> (),
-            None -> {
-              mapInsert(tMap, tk, vecLen(tVec));
-              vecPush(tVec, tk)
-            },
-          };
-          let ek = arrayGet(eKeys, @i);
-          match mapGet(eMap, ek) {
-            Some(_) -> (),
-            None -> {
-              mapInsert(eMap, ek, vecLen(eVec));
-              vecPush(eVec, ek)
-            },
-          };
-          i <- @i + 1
+        for (i = 0) {
+          if (i < nRows) {
+            let tk = arrayGet(tKeys, i);
+            match mapGet(tMap, tk) {
+              Some(_) -> (),
+              None -> {
+                mapInsert(tMap, tk, vecLen(tVec));
+                vecPush(tVec, tk)
+              },
+            };
+            let ek = arrayGet(eKeys, i);
+            match mapGet(eMap, ek) {
+              Some(_) -> (),
+              None -> {
+                mapInsert(eMap, ek, vecLen(eVec));
+                vecPush(eVec, ek)
+              },
+            };
+            continue(i + 1)
+          } else ()
         };
         let nT = vecLen(tVec);
         let nE = vecLen(eVec);
         let matMut: MutNdArray Float = mapNumErr(mutFull([nT, nE], nan64()))?;
-        let k = cell 0;
-        while (@k < nRows) {
-          let tk = arrayGet(tKeys, @k);
-          let ek = arrayGet(eKeys, @k);
-          match mapGet(tMap, tk) {
-            Some(ti) -> match mapGet(eMap, ek) {
-              Some(ei) -> {
-                let v = match get1(vals, @k) { Ok(x) -> x, Err(_) -> nan64() };
-                ignoreNumWrite(mutSet2d(matMut, ti, ei, v))
+        for (k = 0) {
+          if (k < nRows) {
+            let tk = arrayGet(tKeys, k);
+            let ek = arrayGet(eKeys, k);
+            match mapGet(tMap, tk) {
+              Some(ti) -> match mapGet(eMap, ek) {
+                Some(ei) -> {
+                  let v = match get1(vals, k) { Ok(x) -> x, Err(_) -> nan64() };
+                  ignoreNumWrite(mutSet2d(matMut, ti, ei, v))
+                },
+                None -> (),
               },
               None -> (),
-            },
-            None -> (),
-          };
-          k <- @k + 1
+            };
+            continue(k + 1)
+          } else ()
         };
         let tArr = arrayNew(nT, "");
-        let ti = cell 0;
-        while (@ti < nT) {
-          arraySet(tArr, @ti, vecGetOr(tVec, @ti, ""));
-          ti <- @ti + 1
+        for (ti = 0) {
+          if (ti < nT) {
+            arraySet(tArr, ti, vecGetOr(tVec, ti, ""));
+            continue(ti + 1)
+          } else ()
         };
         let eArr = arrayNew(nE, "");
-        let ei = cell 0;
-        while (@ei < nE) {
-          arraySet(eArr, @ei, vecGetOr(eVec, @ei, ""));
-          ei <- @ei + 1
+        for (ei = 0) {
+          if (ei < nE) {
+            arraySet(eArr, ei, vecGetOr(eVec, ei, ""));
+            continue(ei + 1)
+          } else ()
         };
         Ok(PanelMatrix {
           times: arrayFreeze(tArr),

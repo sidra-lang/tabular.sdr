@@ -150,15 +150,15 @@ verified def quoteSqlIdent(name: String): String = {
   let out = bufNew();
   bufPushByte(out, 34);
   let n = strLen(name);
-  let i = cellNew(0);
-  while (cellGet(i) < n)
-    invariant 0 <= cellGet(i) && cellGet(i) <= n
+  for (i = 0)
+    invariant 0 <= i && i <= n
   {
-    let idx = cellGet(i);
-    let b = strByteAt(name, idx);
-    if (b == 34) { bufPushByte(out, 34); bufPushByte(out, 34) }
-    else bufPushByte(out, b);
-    cellSet(i, idx + 1)
+    if (i < n) {
+      let b = strByteAt(name, i);
+      if (b == 34) { bufPushByte(out, 34); bufPushByte(out, 34) }
+      else bufPushByte(out, b);
+      continue(i + 1)
+    } else ()
   };
   bufPushByte(out, 34);
   bufToString(out)
@@ -168,15 +168,15 @@ verified def quoteSqlStr(s: String): String = {
   let out = bufNew();
   bufPushByte(out, 39);
   let n = strLen(s);
-  let i = cellNew(0);
-  while (cellGet(i) < n)
-    invariant 0 <= cellGet(i) && cellGet(i) <= n
+  for (i = 0)
+    invariant 0 <= i && i <= n
   {
-    let idx = cellGet(i);
-    let b = strByteAt(s, idx);
-    if (b == 39) { bufPushByte(out, 39); bufPushByte(out, 39) }
-    else bufPushByte(out, b);
-    cellSet(i, idx + 1)
+    if (i < n) {
+      let b = strByteAt(s, i);
+      if (b == 39) { bufPushByte(out, 39); bufPushByte(out, 39) }
+      else bufPushByte(out, b);
+      continue(i + 1)
+    } else ()
   };
   bufPushByte(out, 39);
   bufToString(out)
@@ -248,16 +248,16 @@ def runOnDataFrame(df: DataFrame, f: LazyFrame -> LazyFrame): DataFrame = {
         if (okCreate && df.numRows > 0) {
           let ins = bufNew();
           bufPushStr(ins, "INSERT INTO _df VALUES ");
-          let r = cellNew(0);
-          while (cellGet(r) < df.numRows)
-            invariant 0 <= cellGet(r) && cellGet(r) <= df.numRows
+          for (r = 0)
+            invariant 0 <= r && r <= df.numRows
           {
-            let idx = cellGet(r);
-            if (idx > 0) bufPushStr(ins, ", ") else ();
-            bufPushStr(ins, "(");
-            pushRowValues(ins, df.cols, idx, true);
-            bufPushStr(ins, ")");
-            cellSet(r, idx + 1)
+            if (r < df.numRows) {
+              if (r > 0) bufPushStr(ins, ", ") else ();
+              bufPushStr(ins, "(");
+              pushRowValues(ins, df.cols, r, true);
+              bufPushStr(ins, ")");
+              continue(r + 1)
+            } else ()
           };
           let _ = exec(conn, bufToString(ins));
           ()
